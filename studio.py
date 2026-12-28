@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/4','text/plain')
+        if self.path=='/health':return self.reply(b'FrameForge/5','text/plain')
         if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
         if self.path=='/profiles':return self.reply(profiles())
         if self.path=='/connections':return self.reply(status())
@@ -79,6 +79,7 @@ class Handler(BaseHTTPRequestHandler):
                     if d['brand'] not in defaults:raise ValueError()
                     return self.reply(references(DATA/'references'/d['brand']))
                 with mutex:
+                    if self.path=='/retry':return self.reply(retry(find_job(d['id'])))
                     if self.path=='/profile':update_profile(d)
                     elif self.path=='/key':configure(d['key'])
                     elif self.path=='/test':return self.reply(status(True))

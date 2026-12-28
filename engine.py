@@ -16,11 +16,19 @@ def run(folder,*args,probe=False):
     with (folder/'media.log').open('ab') as log:
         return subprocess.run([exe,'-v','error',*args],cwd=folder,stderr=log,stdout=subprocess.PIPE,stdin=subprocess.DEVNULL,check=True,timeout=1800,creationflags=subprocess.CREATE_NO_WINDOW).stdout
 safe=['-protocol_whitelist','file','-f','mov']
-def inspect(folder,path):
+def inspect(folder,path,geometry=None):
     data=json.loads(run(folder,*safe,'-show_format','-show_streams','-of','json',path,probe=True))
     v=next(s for s in data['streams'] if s['codec_type']=='video' and not s['disposition']['attached_pic'])
     duration=float(data['format']['duration'])
     if not 1<=duration<=900 or not 0<v['width']*v['height']<=9000000: raise ValueError()
+    if geometry is not None:
+        ratio=v['width']/v['height']
+        sar=v.get('sample_aspect_ratio','1:1')
+        if re.fullmatch(r'[1-9]\d*:[1-9]\d*',sar):
+            x,y=map(int,sar.split(':'))
+            ratio*=x/y
+        if any(abs(s.get('rotation',0))%180==90 for s in v.get('side_data_list',[])):ratio=1/ratio
+        geometry.update(ratio=round(ratio,6),track=any(i['codec_type']=='subtitle' for i in data['streams']))
     return duration,any(s['codec_type']=='audio' for s in data['streams'])
 def analyze(folder,ids,status,language='uk',broll=False):
     if language not in ('uk','pl','en'):raise ValueError()
@@ -29,7 +37,8 @@ def analyze(folder,ids,status,language='uk',broll=False):
     sources=[]
     for i,key in enumerate(ids):
         path=DATA/(key+'.media')
-        duration,audio=inspect(folder,path)
+        geometry={}
+        duration,audio=inspect(folder,path,geometry)
         cache=path.with_suffix('.small.'+language+'.words.json')
         words=[]
         status(8+int(i*48/len(ids)),f'Мовлення · {i+1} з {len(ids)}')
@@ -47,7 +56,7 @@ def analyze(folder,ids,status,language='uk',broll=False):
             segments=[[round(s.start,3),min(duration,round(s.end,3)),s.text.strip()] for s in stream if s.end>s.start and s.start<duration]
             save(cache,dict(segments=segments,words=words))
         else: segments=[]
-        sources.append(dict(file=key,duration=duration,audio=audio,segments=segments,words=words,language=language))
+        sources.append(dict(file=key,geometry=geometry,duration=duration,audio=audio,segments=segments,words=words,language=language))
     save(folder/'sources.json',sources)
     return sources
 def rank(rows,opts):
@@ -61,7 +70,11 @@ def rank(rows,opts):
 def plan(folder,sources,opts):
     rows=[]
     pace=opts['style']['pace']
-    unit={'slow':7,'normal':5,'fast':3}[pace]
+    from profiles import graphics,preset,EXTRA
+    from director import purpose
+    goal=opts.get('kind') or purpose(opts['task'])
+    profile=preset(goal)
+    unit=max(2,{'slow':7,'normal':5,'fast':3}[pace]+profile['pace'])
     from visual import inserts
     from director import phrases,direct,layers,purpose,frames_for_captions
     for i,s in enumerate(sources):
@@ -82,8 +95,12 @@ def plan(folder,sources,opts):
     selected=direct(rows,scores,sources,opts,unit)
     overlays=layers(selected,sources,opts,unit)
     cues=frames_for_captions(selected,sources) if opts['subs'] else []
-    data=dict(clips=selected,mode=mode,goal=purpose(opts['task']),overlays=overlays,cues=cues,
+    data=dict(clips=selected,mode=mode,goal=goal,profile=profile,beat=unit,burned=opts.get('burned','unknown'),schema=5,overlays=overlays,cues=cues,
               cleanup=opts.get('cleanup',False),steady=opts.get('steady',False),grade=opts.get('grade',False),
               language=opts.get('language','uk'),settings={k:opts[k] for k in ('task','seconds','shape','subs','model','style','brand')})
+    data['settings']['style']={**EXTRA,**opts['style']}
+    data['graphics']=graphics(data)
+    from quality import validate
+    data['preflight']=validate(data,sources)
     save(folder/'plan.json',data)
     return data

@@ -14,7 +14,7 @@ def test(media=None):
         assert r.status==200,(path,r.status,data[:100])
         return json.loads(data) if r.getheader('Content-Type')=='application/json' else data
     assert protect(protect(b'test'),True)==b'test'
-    assert request('/health')==b'FrameForge/4'
+    assert request('/health')==b'FrameForge/5'
     assert b'FrameForge' in request('/')
     if not media:
         with tempfile.TemporaryDirectory(dir=s.DATA) as tmp:

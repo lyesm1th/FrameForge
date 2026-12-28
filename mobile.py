@@ -32,7 +32,7 @@ def create(handler,interface,cert,key,port=8766,*,testing=False):
                 self.send_header('WWW-Authenticate','Basic realm="FrameForge"')
                 self.end_headers()
                 return False
-            if self.command=='POST' and self.path not in ('/create','/revision','/approve','/schedule','/metrics'):
+            if self.command=='POST' and self.path not in ('/create','/retry','/revision','/approve','/schedule','/metrics'):
                 if self.command=='POST' and self.headers.get('Content-Length','').isdigit() and len(self.headers['Content-Length'])<12:
                     self.rfile.read(min(16384,int(self.headers['Content-Length'])))
                 self.send_error(403)

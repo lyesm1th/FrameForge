@@ -24,14 +24,21 @@ main>*,.row>*,dialog,details{min-width:0;overflow-wrap:anywhere}select{max-width
 <div class="row"><label>Колір<input type="color" id="color"></label><label>Шрифт титрів<select id="font"><option>Arial</option><option>Calibri</option><option>Verdana</option></select></label></div>
 <label>Темп<select id="pace"><option value="normal">Розмірений</option><option value="fast">Динамічний</option><option value="slow">Спокійний</option></select></label>
 <label><input type="checkbox" id="accent"> Кольоровий акцент</label>
-<label>Анімація акценту<select id="effect"><option value="bar">Лінія</option><option value="count">Номер фрагмента</option><option value="arrow">Стрілка</option><option value="pop">Знак оклику</option></select></label>
+<label>Анімація акценту<select id="effect"><option value="auto">За типом ролика</option><option value="steps">Схема кроків</option><option value="callout">Виноска</option><option value="bar">Лінія</option><option value="count">Номер фрагмента</option><option value="arrow">Стрілка</option><option value="pop">Знак оклику</option></select></label>
 <label>Дозволений логотип PNG · до 500 КБ<input id="logo" type="file" accept="image/png"></label><label><input type="checkbox" id="remove"> Прибрати логотип</label>
-<label>Початок допису<input id="tone" maxlength="200"></label><label>Заклик до дії<input id="cta" maxlength="200"></label>
+<details><summary>Титри, графіка й допис</summary>
+<label>Виноска · лише перевірений текст<input id=label maxlength=18 placeholder="До 18 символів"></label>
+<label>Переходи<select id=transition><option value=auto>За типом ролика</option><option value=straight>Без смуги</option><option value=stripe>Графічна смуга</option></select></label>
+<label>Поля<select id=zone><option value=social>Соцмережі</option><option value=roomy>Збільшені</option><option value=standard>Стандартні</option></select></label>
+<div class=row><label>Титри<select id=captions><option value=word>Слова</option><option value=line>Рядок</option></select></label>
+<label>Розмір<select id=size><option value=small>Малий</option><option value=normal>Середній</option><option value=large>Великий</option></select></label></div>
+<label>Подача допису<select id=voice><option value=neutral>Вступ бренду</option><option value=direct>Відразу до цитати</option><option value=formal>Стисло</option></select></label>
+</details><label>Початок допису<input id="tone" maxlength="200"></label><label>Заклик до дії<input id="cta" maxlength="200"></label>
 <p>Збережеться також поточний формат. Кадр повністю вміщується без обрізання. Нові титри за замовчуванням вимкнені.</p>
 <details><summary>Темп за референсами</summary><small>Покладіть 10–15 дозволених MP4 у studio_data/references/папка бренду. Аналіз локальний. Після перевірки збережіть стиль.</small><button id=refs>Оцінити темп</button><p id=suggestion></p></details>
 <button id="apply">Зробити основним стилем</button></dialog>
 <main><section><h1>Новий ролик</h1>
-<div class=row><select id=brand aria-label="Бренд"></select><select id=kind aria-label="Задача"><option>Огляд</option><option>Демонстрація</option><option>Порада</option><option>Відгук</option></select></div>
+<div class=row><select id=brand aria-label="Бренд"></select><select id=kind aria-label="Задача"><option value="Огляд">Огляд продукту</option><option value="Порада">Експертне відео</option><option value="Демонстрація">Процес / показ</option><option value="Реклама">Реклама</option><option>Відгук</option></select></div>
 <label class=drop><input type=file multiple accept=".mp4,.mov" id=files hidden><span id=names>＋ Додати відео</span><br><small>MP4 або MOV · до 6 файлів · разом до 1 ГіБ</small></label>
 <label>Що показати в ролику?<textarea id=task maxlength=800 placeholder="Наприклад, виділи переваги сервісу після продажу"></textarea></label>
 <details><summary id=summary></summary>
@@ -42,12 +49,12 @@ main>*,.row>*,dialog,details{min-width:0;overflow-wrap:anywhere}select{max-width
 <label><input type=checkbox id=cleanup> Послабити рівномірний шум голосового запису</label>
 <label><input type=checkbox id=steady> Легке тремтіння · стабілізувати з полями</label>
 <label><input type=checkbox id=grade> М’яко вирівняти яскравість</label>
-<label><input type=checkbox id=subs> Підтверджую, що титрів немає. Підсвічувати слова мовою запису</label><small>Перевірте наявність самостійно. Без ШІ працює шаблон за ключовими словами.</small></details>
+<label>Написи в кадрі<select id=burned><option value=unknown>Не перевірено · не додавати</option><option value=present>Уже є · залишити</option><option value=absent>Немає · додати титри</option></select></label><small>Перевірте наявність самостійно. Без ШІ працює шаблон за ключовими словами.</small></details>
 <label hidden id=cloud><input type=checkbox id=consent> Дозволяю передати текст завдання та частину розшифровки в OpenRouter і провайдеру для одного монтажу. Без згоди працює локально.</label>
 <label hidden id=frameOption><input id=vision type=checkbox> Окремо дозволяю передати один автоматично вибраний кадр першого відео (до 384 px) через OpenRouter до Particle AI для аналізу предметів. Тільки для матеріалу, дозволеного до передачі.</label>
-<button id=create>Створити ролик →</button><p role=status id=msg></p><progress hidden max=100 id=bar></progress></section>
+<button id=create>Створити ролик →</button><p role=status id=msg></p><button class=quiet id=retry hidden>Повторити локально</button><progress hidden max=100 id=bar></progress></section>
 <aside><div class=screen><div id=empty><svg width=76 height=76 viewBox="0 0 76 76"><circle cx="38" cy="38" r="36" fill="none" stroke="#819896"/><path d="M32 26L50 38L32 50Z" fill="#99f0d3"/></svg><br>Перегляд ролика</div><video controls playsinline hidden></video></div><a hidden download="FrameForge.mp4" id=save>Завантажити MP4 ↓</a><section id=review hidden><a hidden id=bundle download="FrameForge.zip">Пакет · відео, обкладинка й допис</a>
-<details id=report hidden><summary>Аналіз, сценарій та QA</summary><p id=stats></p><p style="white-space:pre-wrap" id=scriptText></p></details>
+<details id=report hidden><summary>Аналіз, сценарій та QA</summary><p id=stats></p><p id=findings style="white-space:pre-line"></p><p style="white-space:pre-wrap" id=scriptText></p></details>
 <details id=copy><summary>Чернетка допису</summary><p id=post></p></details>
 <button id=approve>Підходить ✓</button>
 <textarea id=edit placeholder="Що змінити? Наприклад, акцент на сервісі"></textarea>

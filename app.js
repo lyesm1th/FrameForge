@@ -16,7 +16,7 @@ $('refs').onclick=async()=>{
   $('suggestion').textContent='Медіана між змінами кадру · '+result.median+' с. Темп запропоновано.'
  }catch(e){$('suggestion').textContent='Перевірте кількість і формат файлів та стан черги.'}
 }
-const fields=['color','font','pace','tone','cta','effect']
+const fields=['color','font','pace','tone','cta','effect','label','transition','zone','captions','size','voice']
 let profiles,current='',timer,rows=[]
 async function api(url,d,files=[]){
  const h=new Blob([JSON.stringify(d)])
@@ -29,12 +29,12 @@ window.onunhandledrejection=e=>{alert(e.reason.message);$('create').disabled=fal
 function settings(){
  $('cloud').hidden=$('model').value!=='free'
  $('frameOption').hidden=$('cloud').hidden||phone
- $('summary').textContent='Параметри · '+$('seconds').value+' с · '+$('shape').selectedOptions[0].text+($('subs').checked?' · субтитри':'')
+ $('summary').textContent='Параметри · '+$('seconds').value+' с · '+$('shape').selectedOptions[0].text+(($('burned').value==='absent')?' · субтитри':'')
  const last=$('files').files[$('files').files.length-1]
  $('insertHint').textContent=($('broll').checked&&last?'Вставка · '+last.name:'Потрібно два файли або більше.')+' Вставка перекриє також вбудовані написи основного кадру.'
  $('names').textContent=Array.from($('files').files,x=>x.name).join(' · ')||'＋ Додати відео'
 }
-$('files').addEventListener('change',()=>{$('subs').checked=$('broll').checked=false;$('consent').checked=$('vision').checked=false})
+$('files').addEventListener('change',()=>{$('burned').value='unknown';$('broll').checked=false;$('consent').checked=$('vision').checked=false})
 document.onchange=settings
 function profile(){
  const brand=$('brand').value,s=profiles.brands[brand]
@@ -77,9 +77,26 @@ $('store').onclick=async()=>{
 }
 $('forget').onclick=async()=>{if(confirm('Видалити ключ OpenRouter?')){await api('key',{key:''});providers()}}
 $('stop').onclick=async()=>{await api('stop',{});clearTimeout(timer);document.body.textContent='Студію зупинено. Відкрити знову можна ярликом.'}
+$('retry').onclick=async()=>{
+ $('retry').disabled=true
+ try{current=await api('retry',{id:current});await refresh()}
+ finally{$('retry').disabled=false}
+}
 function show(item){
  const changed=current!==item.id
+ if(changed&&item.kind&&!$('files').files.length&&!$('task').value.trim()){
+  $('kind').value=item.kind
+  $('brand').value=item.brand
+  profile()
+  $('burned').value=item.burned||'unknown'
+  $('seconds').value=item.seconds
+  $('language').value=item.language
+  $('shape').value=item.shape
+  for(const key of ['broll','cleanup','grade','steady'])$(key).checked=!!item[key]
+  settings()
+ }
  current=item.id
+ $('retry').hidden=!item.retryable||item.progress!==-1
  $('msg').textContent=item.message
  $('bar').hidden=item.progress<0||item.progress===100
  $('bar').value=item.progress
@@ -98,6 +115,8 @@ function show(item){
  }
  $('report').hidden=!item.technical
  if(item.technical){
+  const q=item.review
+  $('findings').textContent=q?['Гучність '+(q.lufs??'—')+' LUFS · пік '+(q.true_peak??'—')+' dBTP','Акцентів '+item.layers+' · '+(item.resumed?'відновлено з плану':'монтаж завершено'),({present:'Вбудовані написи позначені користувачем',absent:'Відсутність написів підтверджено користувачем',unknown:'Статус написів не визначено'})[q.caption_source],...q.warnings,'Перевірте товар, написи, числа й голос перед схваленням.'].join('\n'):''
   $('stats').textContent=(item.goal?item.goal+' · вставок '+item.inserts+' · груп титрів '+item.groups+' · ':'')+'Сцен '+item.shots+' · без розпізнаної мови '+item.silent+' · схожих '+item.repeats+' · у монтажі '+item.fragments+' фрагм. · '+item.vision+' · '+item.technical
   fetch(root+'outline.txt').then(r=>r.text()).then(t=>{if(current===item.id)$('scriptText').textContent=t})
  }
@@ -116,10 +135,10 @@ async function refresh(){
   btn.textContent=(item.brand||'Studio')+' · v'+(item.version||1)+' · '+item.task
   note.textContent=[item.approved?'✓':'',item.message,item.date,item.views?((100*item.likes/item.views).toFixed(1)+'% вподобань'):''].filter(Boolean).join(' · ')
   btn.append(note)
-  btn.onclick=()=>{$('vision').checked=$('consent').checked=false;show(item);if(item.brand){$('brand').value=item.brand;profile();if(item.seconds){$('language').value=item.language||'uk';for(const key of ['broll','cleanup','grade','steady'])$(key).checked=!!item[key];$('seconds').value=item.seconds;$('shape').value=item.shape;settings()}}$('msg').scrollIntoView({block:'center'})}
+  btn.onclick=()=>{$('vision').checked=$('consent').checked=false;show(item);if(item.brand){$('brand').value=item.brand;profile();if(item.seconds){$('kind').value=item.kind||item.goal||'Огляд';$('burned').value=item.burned||'unknown';$('language').value=item.language||'uk';for(const key of ['broll','cleanup','grade','steady'])$(key).checked=!!item[key];$('seconds').value=item.seconds;$('shape').value=item.shape;settings()}}$('msg').scrollIntoView({block:'center'})}
   $('list').append(btn)
  }
- const item=rows.find(x=>x.id===current)||rows.find(x=>x.progress>=0)
+ const item=rows.find(x=>x.id===current)||rows.find(x=>x.progress>=0||x.retryable)
  if(item)show(item)
  if(rows.some(x=>x.progress>=0&&x.progress<100))timer=setTimeout(refresh,2000)
 }
@@ -135,7 +154,7 @@ async function submit(revise){
  if(revise)task=('Правка — '+task+' · '+rows.find(x=>x.id===current).task).slice(0,800)
  else task=($('kind').value+' · '+task).slice(0,800)
  if(!revise&&$('broll').checked&&files.length<2)return alert('Для вставки потрібен додатковий файл.')
- const d={task,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:$('subs').checked,consent:$('consent').checked,sizes:files.map(f=>f.size)}
+ const d={task,kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:($('burned').value==='absent'),consent:$('consent').checked,sizes:files.map(f=>f.size)}
  for(let k of ['model','preferred','brand','shape'])d[k]=$(k).value
  $('consent').checked=$('vision').checked=false
  $('create').disabled=$('revise').disabled=true

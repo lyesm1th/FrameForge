@@ -27,12 +27,12 @@ def phrases(src):
     return pieces
 
 def purpose(task):
-    for name in ('Демонстрація','Порада','Відгук'):
+    for name in ('Демонстрація','Порада','Відгук','Реклама'):
         if name.casefold() in task.casefold():return name
     return 'Огляд'
 
 def direct(rows,scores,sources,opts,unit):
-    goal=purpose(opts['task'])
+    goal=opts.get('kind') or purpose(opts['task'])
     maximum=opts['seconds']
     overlay=opts.get('broll') and len(sources)>1
     pool=[i for i,r in enumerate(rows) if not overlay or r[0]!=len(sources)-1]
@@ -43,6 +43,8 @@ def direct(rows,scores,sources,opts,unit):
         words=t.casefold()
         hook=bool(re.search(r'\b(як|чому|коли|how|why|jak|dlaczego)\b|\?',words))
         bonus=1.2*hook if goal=='Порада' else .45*hook
+        if goal=='Реклама':
+            bonus+=1.2*bool(re.search(r'допом|вигод|економ|захист|зруч|час|термін|benefit|save',words))+.6*(b-a<=3)
         if goal=='Відгук':bonus+=.9*bool(re.search(r'\b(я|ми|нам|мені)\b',words))
         if goal=='Демонстрація':bonus+=.9*bool(re.search(r'покаж|працю|дивіть',words))
         if re.match(r'^(і |а |але |тому |тоді |це |вони |and |but )',words):bonus-=1
@@ -55,7 +57,7 @@ def direct(rows,scores,sources,opts,unit):
         if t and not fits:raise ValueError('Phrase too long')
         return [[f,a,fits[-1][1] if fits else min(b,a+maximum),' '.join(w[2] for w in fits)]]
     first=max(eligible,key=appeal)
-    if goal=='Відгук':first=eligible[0]
+    if goal in ('Відгук','Демонстрація'):first=eligible[0]
     remaining=maximum
     chosen=[]
     seen=set()
@@ -68,7 +70,7 @@ def direct(rows,scores,sources,opts,unit):
         chosen.append(rows[i])
         seen.add(key)
         remaining-=b-a
-    return chosen[:1]+sorted(chosen[1:])
+    return sorted(chosen) if goal=='Демонстрація' else chosen[:1]+sorted(chosen[1:])
 
 def layers(clips,sources,opts,unit):
     total=sum(b-a for _,a,b,_ in clips)
@@ -83,8 +85,12 @@ def layers(clips,sources,opts,unit):
     if opts.get('broll') and len(sources)>1 and total>=3:
         f=len(sources)-1
         shots=sorted(sources[f]['visual']['shots'],key=lambda s:-s['score'])
-        gap={'fast':3.5,'normal':5,'slow':7}[opts['style']['pace']]
-        targets=[x for x in boundaries if 1.3<=x<=total-1.3] or [total*.5]
+        from profiles import preset
+        profile=preset(opts.get('kind') or purpose(opts['task']))
+        gap=profile['spacing']*{'fast':3.5,'normal':5,'slow':7}[opts['style']['pace']]
+        targets=[x for x in boundaries if 1.3<=x<=total-1.3]
+        if not targets:targets=[total*(.35 if profile['name']=='ad' else .5)]
+        if profile['name']=='process':shots.sort(key=lambda s:s['start'])
         for shot in shots:
             if shot['duplicate_of'] is not None or shot['score']<6:continue
             center=next((x for x in targets if not layers or x-layers[-1]['center']>=gap),None)
@@ -116,11 +122,18 @@ def frames_for_captions(clips,sources):
         cursor+=b-a
     return cues
 
-def highlight(cues,font,bgr,w,h,tick):
-    size=min(int(w*.056),int(h*.06))
-    style=f'Style: Words,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101115,&H80101115,-1,0,0,0,100,100,0,0,1,3,1,2,{int(.10*w)},{int(.15*w)},{int(.22*h)},1'
+def highlight(cues,font,bgr,w,h,tick,settings=None):
+    from profiles import ZONES,EXTRA
+    cfg={**EXTRA,**(settings or {})}
+    left,right,_,bottom=ZONES[cfg['zone']]
+    size=int(min(w*.056,h*.06)*{'normal':1,'small':.85,'large':1.15}[cfg['size']])
+    style=f'Style: Words,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00101115,&H80101115,-1,0,0,0,100,100,0,0,1,3,1,2,{int(left*w)},{int(right*w)},{int(bottom*h)},1'
     events=[]
     for group in cues:
+        if cfg['captions']=='line':
+            clean=' '.join(re.sub(r'[{}\\\r\n]','',s) for _,_,s in group)
+            events.append(f'Dialogue: 1,{tick(group[0][0])},{tick(group[-1][1])},Words,,0,0,0,,{clean}')
+            continue
         for i,(a,b,_) in enumerate(group):
             if tick(a)==tick(b):continue
             parts=[]

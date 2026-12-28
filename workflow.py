@@ -2,17 +2,21 @@ from engine import *
 import threading,queue,time,zipfile,shutil
 from render import render
 from connections import status,configure
+from profiles import EXTRA,style_check,TYPES,post,graphics
+from quality import audit,validate,caption_hint
 jobs=queue.Queue()
 mutex=threading.RLock()
 defaults={'Польські Брами':dict(color='#77e5c0',font='Arial',cta='Напишіть нам для консультації.',tone='Дізнайтеся більше разом із нами.',pace='normal',shape='portrait',accent=True,effect='bar',logo=''),
           'WIŚNIOWSKI':dict(color='#69a9ff',font='Calibri',cta='Зверніться за консультацією.',tone='Зверніть увагу на деталі.',pace='slow',shape='portrait',accent=True,effect='bar',logo='')}
+for template in defaults.values():template.update(EXTRA,effect='auto')
 def profiles():
     p=DATA/'profiles.json'
-    return read(p) if p.exists() else dict(active=next(iter(defaults)),brands=defaults)
+    conf=read(p) if p.exists() else dict(active=next(iter(defaults)),brands=defaults)
+    return dict(active=conf['active'],brands={k:{**defaults[k],**v} for k,v in conf['brands'].items()})
 def update_profile(d):
     conf=profiles()
     brand=d['brand']
-    s=d['style']
+    s={**EXTRA,**d['style']}
     import hashlib,base64
     s['logo']=conf['brands'][brand].get('logo','')
     if d.get('remove'):s['logo']=''
@@ -21,7 +25,7 @@ def update_profile(d):
         if not png.startswith(b'\x89PNG\r\n\x1a\n') or not all(0<int.from_bytes(png[k:k+4],'big')<=2048 for k in (16,20)):raise ValueError()
         s['logo']=hashlib.sha256(png).hexdigest()
         (DATA/(s['logo']+'.png')).write_bytes(png)
-    if s['effect'] not in ('bar','count','arrow','pop'):raise ValueError()
+    style_check(s)
     assert_style(s)
     if brand not in defaults:raise ValueError()
     conf['active']=brand
@@ -41,15 +45,26 @@ def enqueue(ids,d,parent=None):
                 steady=d.get('steady') is True,cleanup=d.get('cleanup') is True,grade=d.get('grade') is True)
     if opts['language'] not in ('uk','en','pl') or (opts['broll'] and len(ids)<2):raise ValueError()
     opts['vision']=d.get('vision') is True and opts['model']=='free'
+    from director import purpose
+    opts['kind']=d.get('kind') or purpose(opts['task'])
+    if opts['kind'] not in TYPES:raise ValueError()
+    opts['burned']=d.get('burned','absent' if opts['subs'] else 'unknown')
+    if opts['burned'] not in ('present','absent','unknown'):raise ValueError()
+    # Remember only positive, explicit single-file declarations, not visual guesses.
+    known=any((DATA/(k+'.burned.json')).is_file() for k in ids)
+    if known and opts['burned']=='unknown':opts['burned']='present'
+    if opts['burned']!='absent':opts['subs']=False
     version=1
     if parent:
         old=read(parent/'state.json')
         if old['progress']!=100:raise ValueError()
         version=old.get('version',1)+1
+    if len(ids)==1 and d.get('burned')=='present':
+        save(DATA/(ids[0]+'.burned.json'),dict(declared=True))
     folder=find_job(secrets.token_hex(16))
     folder.mkdir()
     save(folder/'request.json',dict(ids=ids,opts=opts))
-    save(folder/'state.json',dict(id=folder.name,task=opts['task'],brand=opts['brand'],parent=parent.name if parent else None,language=opts['language'],broll=opts['broll'],cleanup=opts['cleanup'],steady=opts['steady'],grade=opts['grade'],seconds=opts["seconds"],shape=opts["shape"],version=version,progress=0,message='У черзі',created=time.time()))
+    save(folder/'state.json',dict(id=folder.name,task=opts['task'],brand=opts['brand'],kind=opts['kind'],burned=opts['burned'],parent=parent.name if parent else None,language=opts['language'],broll=opts['broll'],cleanup=opts['cleanup'],steady=opts['steady'],grade=opts['grade'],seconds=opts["seconds"],shape=opts["shape"],version=version,progress=0,message='У черзі',created=time.time()))
     jobs.put(folder)
     return folder.name
 from visual import scenes,thumbnail
@@ -62,8 +77,7 @@ def package(folder,opts):
     run(folder,'-y','-ss',str(best),'-i','clip.mp4','-frames:v','1','-q:v','2','cover.jpg')
     (folder/'outline.txt').write_text(outline(p),encoding='utf8')
     text=next((t for _,_,_,t in p['clips'] if t),'')
-    style=opts['style']
-    (folder/'post.txt').write_text('\n\n'.join(filter(None,[opts['brand'],style['tone'],text,style['cta']])),encoding='utf8')
+    (folder/'post.txt').write_text(post(p,text),encoding='utf8')
     with zipfile.ZipFile(folder/'package.zip','w') as bundle:
         if p['settings']['subs'] and (folder/'sub.srt').exists():bundle.write(folder/'sub.srt','sub.srt')
         for name in ['clip.mp4','cover.jpg','post.txt','outline.txt']:bundle.write(folder/name,name)
@@ -78,45 +92,84 @@ def worker():
             req=read(folder/'request.json')
             opts=req['opts']
             step(3,'Перевірка матеріалів')
-            sources=analyze(folder,req['ids'],step,opts.get('language','uk'),opts.get('broll',False))
-            step(53,'Світло й зміни кадру')
-            for s in sources:
-                s['visual']=scenes(folder,DATA/(s['file']+'.media'),s['duration'],s['segments'])
-            shots=[shot for s in sources for shot in s['visual']['shots']]
-            state.update(shots=len(shots),silent=sum(x['no_speech'] for x in shots),
-                         repeats=sum(x['duplicate_of'] is not None for x in shots),vision='Локально')
-            if opts.get('vision'):
-                from routing import describe
-                source=sources[0]
-                best=max(source['visual']['shots'],key=lambda x:x['score'])
-                tags=describe(lambda:thumbnail(folder,DATA/(source['file']+'.media'),best['keyframe']),opts)
-                if tags:
-                    best['objects']=tags['objects']
-                    state['vision']='AI · '+', '.join(tags['objects'])
-                else:state['vision']='Vision недоступне · локально'
-            save(folder/'sources.json',sources)
-            step(60,'Редактор відбирає фрагменти')
-            data=plan(folder,sources,opts)
+            if (folder/'plan.json').exists() and (folder/'sources.json').exists() and read(folder/'plan.json').get('schema')==5:
+                data=read(folder/'plan.json')
+                sources=read(folder/'sources.json')
+                step(64,'Відновлено з плану')
+                state['resumed']=True
+            else:
+                sources=analyze(folder,req['ids'],step,opts.get('language','uk'),opts.get('broll',False))
+                step(53,'Світло й зміни кадру')
+                for s in sources:
+                    s['geometry']['strokes']=caption_hint(folder,DATA/(s['file']+'.media'),s['duration'])
+                    s['visual']=scenes(folder,DATA/(s['file']+'.media'),s['duration'],s['segments'])
+                shots=[shot for s in sources for shot in s['visual']['shots']]
+                state.update(shots=len(shots),silent=sum(x['no_speech'] for x in shots),
+                             repeats=sum(x['duplicate_of'] is not None for x in shots),vision='Локально')
+                if opts.get('vision'):
+                    from routing import describe
+                    source=sources[0]
+                    best=max(source['visual']['shots'],key=lambda x:x['score'])
+                    tags=describe(lambda:thumbnail(folder,DATA/(source['file']+'.media'),best['keyframe']),opts)
+                    if tags:
+                        best['objects']=tags['objects']
+                        state['vision']='AI · '+', '.join(tags['objects'])
+                    else:state['vision']='Vision недоступне · локально'
+                save(folder/'sources.json',sources)
+                step(60,'Редактор відбирає фрагменти')
+                data=plan(folder,sources,opts)
+            validate(data,sources)
             state['fragments']=len(data['clips'])
             step(72,'Монтаж · '+data['mode'])
-            try:seconds=render(folder)
-            except (ValueError,subprocess.CalledProcessError):
-                step(76,'Повтор без графіки')
-                save(folder/'first_plan.json',data)
-                data.update(overlays=[],cues=[],cleanup=False,grade=False,steady=False)
-                data['settings']['style']['accent']=False
-                data['settings']['subs']=False
-                data['mode']+=' · спрощено без ефектів, вставок і титрів'
-                save(folder/'plan.json',data)
-                seconds=render(folder)
+            for attempt in range(3):
+                try:
+                    seconds=render(folder)
+                    break
+                except (ValueError,subprocess.CalledProcessError):
+                    if attempt==2:raise
+                    if not (folder/'first_plan.json').exists():save(folder/'first_plan.json',data)
+                    if attempt==0:
+                        step(76,'Повтор зі статичним акцентом')
+                        data.update(static=True,cleanup=False,grade=False,steady=False)
+                        data['settings']['style'].update(effect='count',transition='straight',logo='')
+                        data['mode']+=' · статичний акцент'
+                    else:
+                        step(79,'Повтор без додаткових шарів')
+                        data.update(overlays=[],cues=[])
+                        data['settings']['style']['accent']=False
+                        data['settings']['subs']=False
+                        data['mode']+=' · без вставок і титрів'
+                    data['graphics']=graphics(data)
+                    save(folder/'plan.json',data)
+            step(87,'Перевірка звуку, кадрів і титрів')
+            report=audit(folder,data,sources)
+            state.update(review=report,layers=len(data['graphics']))
             state.update(inserts=len(data.get('overlays',[])),groups=len(data.get('cues',[])),goal=data['goal'])
             state['technical']='FFprobe + декодування OK'
             step(94,'Обкладинка та допис')
             package(folder,opts)
-            step(100,f'Готово · {seconds} с · '+data['mode'])
+            step(100,f'Готово · {seconds} с · '+data['mode']+f' · зауважень {len(report["warnings"])}')
         except Exception as e:
-            step(-1,'Перевірте формат MP4/MOV та тривалість 1–900 с. '+state['message']+' · '+type(e).__name__)
+            state['retryable']=True
+            step(-1,'Зупинка · '+state['message']+' · '+type(e).__name__+' · можна повторити локально')
         finally:jobs.task_done()
+def retry(folder):
+    with mutex:
+        state=read(folder/'state.json')
+        if state['progress']!=-1:raise ValueError()
+        req=read(folder/'request.json')
+        req['opts'].update(consent=False,vision=False)
+        plan_path=folder/'plan.json'
+        if plan_path.exists():
+            try:validate(read(plan_path),read(folder/'sources.json'))
+            except (ValueError,KeyError,TypeError,IndexError,OSError):
+                plan_path.rename(folder/f'invalid-{time.time_ns()}.json')
+        save(folder/'request.json',req)
+        state.setdefault('failures',[]).append(state['message'])
+        state.update(progress=0,message='Повтор у черзі',retryable=False)
+        save(folder/'state.json',state)
+        jobs.put(folder)
+        return folder.name
 def start():
     for brand in defaults:(DATA/'references'/brand).mkdir(parents=True,exist_ok=True)
     for path in sorted(DATA.glob('*/state.json'),key=lambda p:p.stat().st_mtime):

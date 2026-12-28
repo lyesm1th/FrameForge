@@ -18,7 +18,7 @@ def adapters():
         with patch.object(c,'call') as call:
             assert routing.describe(frame,dict(opts,vision=False)) is None
             call.assert_not_called()
-        for fail in (TimeoutError(),ValueError(429),dict(model=model,choices=[dict(message=dict(content='bad JSON'))]),good):
+        for fail in (ConnectionError(),TimeoutError(),ValueError(429),dict(model=model,choices=[dict(message=dict(content='{"objects":42}'))]),dict(model=model,choices=[dict(message=dict(content='bad JSON'))]),good):
             c.blocked=0
             with patch.object(c,'call',side_effect=[catalog,endpoint,dict(data=dict(free_model_daily_requests=dict(remaining=1))),fail]) as call:
                 result=routing.describe(frame,opts)
@@ -38,6 +38,8 @@ def adapters():
             with patch.object(c,'call',side_effect=[catalog,dict(data=dict(endpoints=[dict(tag='particle-ai/fp8',status=0,pricing=bad)]))]) as call:
                 assert not routing.describe(frame,opts) and call.call_count==2
         c.blocked=0
+        with patch.object(c,'models',return_value=['gemma3:1b']),patch.object(c,'call',return_value=dict(message=dict(content='{"ids":"wrong"}'))):
+            assert not c.choose('x',dict(model='gemma'),1)[0]
         with patch.object(c,'models',side_effect=ConnectionError()):
             assert not c.choose('x',dict(model='gemma'),1)[0]
         with patch.object(c,'models',return_value=['gemma3:1b','qwen3:0.6b']),patch.object(c,'call',side_effect=[TimeoutError(),dict(message=dict(content='{"ids":[0]}'))]):

@@ -17,12 +17,13 @@ def calendar(rows):
     return ('\r\n'.join(lines+['END:VCALENDAR',''])).encode('utf8')
 
 def outline(plan):
-    lines=[]
+    lines=[plan['goal']+' · '+str(plan.get('beat','—'))+' с орієнтир темпу']
     t=0
     for i,(src,a,b,text) in enumerate(plan['clips']):
         role='Вступ' if not i else 'Завершення' if i==len(plan['clips'])-1 else 'Деталі'
         lines.append(f'{t:.1f}–{t+b-a:.1f} с · {role} · {text or "Відеоряд без розпізнаної мови"}')
         t+=b-a
+    for mark in plan.get('graphics',[]):lines.append(f"Графіка {mark['start']:.1f}–{mark['end']:.1f} с · {mark['kind']}")
     for item in plan.get('overlays',[]):
         lines.append(f"Вставка {item['at']:.1f} с · {item['duration']:.1f} с · {item['edit']} · голос основного запису")
     return '\n'.join(lines)
