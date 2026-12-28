@@ -27,7 +27,13 @@ def outline(plan):
     for item in plan.get('overlays',[]):
         lines.append(f"Вставка {item['at']:.1f} с · {item['duration']:.1f} с · {item['edit']} · голос основного запису")
     if plan.get('visual_montage'):lines.append('Візуальний монтаж · усі придатні джерела · без випадкових титрів')
-    if plan.get('music_mode'):lines.append('Звук · оригінальний локально синтезований інструментальний супровід')
+    bp=plan.get('beat_plan')
+    if bp:
+        lines.append(f"Завантажена аудіодоріжка · {bp['start']:.2f}–{bp['end']:.2f} с · {bp['bpm'] or 'BPM не визначено'} · {bp['mode']}")
+        if bp.get('source') or bp.get('platforms'):lines.append('Походження/дозволені платформи (вказано власником, не автоматично перевірено): '+bp.get('source','')+' · '+', '.join(bp.get('platforms',[])))
+        for cut in bp['cuts']:lines.append(f"Склейка {cut['seconds']:.2f} с · {'у ритм' if cut['aligned'] else 'збережено природну межу'}")
+        for freeze in bp['freezes']:lines.append(f"Стоп-кадр {freeze['at']:.2f} с · {(freeze['last']-freeze['first']+1)/30:.2f} с")
+    elif plan.get('music_mode'):lines.append('Звук · оригінальний локально синтезований інструментальний супровід')
     if 'material' in plan:
         lines.append('\nАНАЛІЗ ДЖЕРЕЛ · візуальні описи не є заводськими характеристиками')
         used=set(plan.get('selected_sources',[]))

@@ -5,7 +5,7 @@ from PIL import Image
 MODEL='qwen3-vl:2b-instruct'
 
 def music_requested(opts):
-    return bool(re.search(r'музик|музичн|music|soundtrack',opts.get('task',''),re.I))
+    return bool(opts.get('track') or re.search(r'музик|музичн|music|soundtrack',opts.get('task',''),re.I))
 
 def visual_mode(sources,opts):
     total=sum(s['duration'] for s in sources)
@@ -114,12 +114,14 @@ def choose_plan(rows,opts,analysis):
         f,a,b,t=rows[i];info=analysis['sources'][f] if analysis else {}
         snippets.append(f'{i}: file {f+1}, {a:.1f}-{b:.1f}, text={t[:105]!r}, view={info.get("description","")[:70]!r}')
     ref=analysis.get('reference') if analysis else None
+    rhythm=opts.get('beatGrid')
+    rhythm_hint=f" Music already selected: tempo {rhythm['bpm']} BPM; cut at actual beats where possible; accents/freeze on strong beats; do not shorten speech. " if rhythm else ''
     style_hint=' Style reference: '+str(ref.get('palette',[]))+' '+ref.get('description','')[:120] if ref else ''
     prompt=('You are a video editor. Rank relevant candidate IDs for this brief, using original speech and observations; '
             'do not invent words or product facts. Return JSON ONLY {"ids":[integer IDs in priority order],'
             '"effects":[{"id":0,"effect":"callout"}]}. Allowed effects: none, zoom, arrow, steps, callout. Use exactly one value. '
             'Choose a strong opening, evidence and coherent details. Only use an effect when it clarifies a point, '
-            'not every scene. Brief: '+opts['task'][:450]+style_hint+'\n'+'\n'.join(snippets))
+            'not every scene. Brief: '+opts['task'][:450]+style_hint+rhythm_hint+'\n'+'\n'.join(snippets))
     valid=[];fx={};mode='Локальний шаблон (модель не використана)'
     def decode(raw):
         obj=json.loads(raw.strip().removeprefix(chr(96)*3+'json').removesuffix(chr(96)*3).strip())
@@ -197,7 +199,7 @@ def story(clips,rows,scores,valid,fx,sources,opts,overlays):
     result=[];elapsed=0;last=-10;previous=None
     for i,clip in enumerate(clips):
         f,a,b,t=clip;d=b-a
-        idx=next((k for k,r in enumerate(rows) if r==clip),None)
+        idx=next((k for k,r in enumerate(rows) if r[0]==f and r[1]<=a+.001 and r[2]>=b-.001 and r[3]==t),None)
         role='Вступ' if i==0 else 'Завершення' if i==len(clips)-1 else 'Доказ / деталь'
         action=fx.get(idx,'none')
         if opts.get('visualMontage') and opts.get('fx')=='auto':

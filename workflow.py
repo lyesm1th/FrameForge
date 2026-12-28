@@ -70,6 +70,24 @@ def enqueue(ids,d,parent=None):
     if opts['language'] not in ('uk','en','pl') or (opts['broll'] and len(ids)<2):raise ValueError()
     opts['vision']=d.get('vision') is True and opts['model']=='free'
     opts['visionLocal']=d.get('visionLocal',False) is True
+    opts['track']=str(d.get('track',''))
+    opts['trackStart']=float(d.get('trackStart',0))
+    opts['trackEnd']=float(d.get('trackEnd',0))
+    opts['trackSource']=str(d.get('trackSource',''))[:200]
+    opts['trackPlatforms']=[v for v in d.get('trackPlatforms',[]) if v in ('instagram','facebook','tiktok','other')][:4]
+    opts['beatSync']=d.get('beatSync',True) is True
+    opts['freezeBeat']=d.get('freezeBeat',False) is True
+    if parent and not opts['track'] and not d.get('removeTrack'):
+        prior=read(parent/'request.json')['opts']
+        for k in ('track','trackStart','trackEnd','beatSync','freezeBeat','trackSource','trackPlatforms'):
+            if k in prior:opts[k]=prior[k]
+    if opts['track']:
+        from beat_sync import audio_path,info
+        length=info(audio_path(DATA,opts['track']))['duration']
+        if not opts['trackEnd']:opts['trackEnd']=length
+        if not 0<=opts['trackStart']<opts['trackEnd']<=length+.001 or opts['trackEnd']-opts['trackStart']<.5:raise ValueError('audio range')
+        from beat_sync import update_rights
+        update_rights(DATA,opts['track'],opts['trackSource'],opts['trackPlatforms'])
     opts['refAsset']=str(d.get('refAsset',''))
     if opts['refAsset'] and (not re.fullmatch('[a-f0-9]{64}',opts['refAsset']) or not (DATA/(opts['refAsset']+'.screen.png')).is_file()):raise ValueError()
     if parent and not opts['refAsset']:
@@ -129,6 +147,10 @@ def worker():
             req=read(folder/'request.json')
             opts=req['opts']
             step(3,'Перевірка матеріалів')
+            if opts.get('track'):
+                step(5,'Аналіз обраної аудіодоріжки та ритму')
+                from beat_sync import selection
+                selection(folder,opts)
             if (folder/'plan.json').exists() and (folder/'sources.json').exists() and read(folder/'plan.json').get('schema')==5:
                 data=read(folder/'plan.json')
                 sources=read(folder/'sources.json')
@@ -173,6 +195,7 @@ def worker():
                         step(76,'Повтор зі статичним акцентом')
                         data['fx']={'kind':'none'}
                         for scene in data.get('auto_story',[]):scene['effect']='none'
+                        if data.get('beat_plan'):data['beat_plan']['freezes']=[]
                         data.update(static=True,cleanup=False,grade=False,steady=False)
                         data['settings']['style'].update(effect='count',transition='straight',logo='')
                         data['mode']+=' · статичний акцент'

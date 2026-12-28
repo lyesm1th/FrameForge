@@ -46,5 +46,8 @@
 !/V8.md
 !/autopilot_checks.py
 !/soundbed.py
+!/beat_sync.py
+!/beat_checks.py
+!/V10.md
 !/V9.md
 !/short_montage_checks.py

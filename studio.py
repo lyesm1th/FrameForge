@@ -26,10 +26,31 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/9','text/plain')
+        if self.path=='/health':return self.reply(b'FrameForge/10','text/plain')
         if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
         if self.path=='/profiles':return self.reply(dict(profiles(),demo=not self.remote and (ROOT/'tests'/'v7'/'compare.mp4').exists()))
         if self.path=='/connections':return self.reply(status())
+        if self.path=='/scores':
+            from beat_sync import library
+            return self.reply(library(DATA))
+        if re.fullmatch(r'/score/[a-f0-9]{64}',self.path):
+            from beat_sync import audio_path
+            try:p=audio_path(DATA,self.path.rsplit('/',1)[1])
+            except ValueError:return self.send_error(404)
+            n=p.stat().st_size
+            m=re.fullmatch(r'bytes=(\d+)-(\d*)',self.headers.get('Range',''))
+            a,b=(int(m[1]),min(n-1,int(m[2] or n-1))) if m else (0,n-1)
+            if a>b:return self.send_error(416)
+            self.send_response(206 if m else 200)
+            if m:self.send_header('Content-Range',f'bytes {a}-{b}/{n}')
+            self.send_header('Content-Type','audio/wav');self.send_header('Accept-Ranges','bytes');self.send_header('Content-Length',str(b-a+1));self.end_headers()
+            with p.open('rb') as stream:
+                stream.seek(a);left=b-a+1
+                while left:
+                    block=stream.read(min(left,262144))
+                    if not block:break
+                    self.wfile.write(block);left-=len(block)
+            return
         if re.fullmatch(r'/[a-f0-9]{32}/(outline\.txt|cover\.jpg|post\.txt|package\.zip)',self.path):
             p=DATA/self.path[1:]
             if p.exists() and read(p.parent/'state.json')['progress']==100:
@@ -70,6 +91,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
     def do_POST(self):
         if not self.valid() or self.headers.get('X-Studio')!='1':return self.send_error(403)
+        if self.path=='/soundtrack':
+            try:
+                from beat_sync import upload
+                n=int(self.headers['Content-Length'])
+                if not 100<=n<=40000000 or shutil.disk_usage(DATA).free<300000000:raise ValueError()
+                from urllib.parse import unquote
+                return self.reply(upload(self.rfile.read(n),DATA,unquote(self.headers.get('X-Audio-Name',''))))
+            except Exception:return self.reply('Потрібен підтримуваний аудіофайл до 40 МБ. Перевірте формат і вільне місце.',code=400)
         if self.path=='/dictate':
             try:
                 from directions import dictate

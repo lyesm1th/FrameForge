@@ -167,6 +167,8 @@ async function submit(revise){
  const fx=$('fx').value
  if(fx==='behind'&&!$('fxTitle').value.trim())return alert('Вкажіть текст ефекту в параметрах.')
  let asset='',refAsset=''
+ if(musicBusy)return alert('Дочекайтеся обробки аудіофайлу.')
+ if(musicData&&!$('removeTrack').checked&&(!Number.isFinite(+$('trackStart').value)||!Number.isFinite(+$('trackEnd').value)||+$('trackEnd').value-+$('trackStart').value<.5))return alert('Оберіть коректний відрізок аудіо.')
  if(!phone&&$('referenceFile').files.length){
   const image=$('referenceFile').files[0]
   if(image.size>5000000)return alert('Референс: максимум 5 МБ')
@@ -181,7 +183,7 @@ async function submit(revise){
   if(!res.ok)return alert(await res.json())
   asset=await res.json()
  }
- const d={task,fx,asset,refAsset,visionLocal:$('visionLocal').checked,fxTitle:fx==='behind'?$('fxTitle').value:'',kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:(['auto','absent'].includes($('burned').value)),consent:$('consent').checked,sizes:files.map(f=>f.size)}
+ const d={task,fx,asset,refAsset,track:musicData&&!$('removeTrack').checked?musicData.id:'',trackStart:+$('trackStart').value,trackEnd:+$('trackEnd').value,beatSync:$('beatSync').checked,freezeBeat:$('freezeBeat').checked,removeTrack:$('removeTrack').checked,trackSource:$('trackSource').value,trackPlatforms:[['rightsInstagram','instagram'],['rightsFacebook','facebook'],['rightsTikTok','tiktok']].filter(([id])=>$(id).checked).map(x=>x[1]),visionLocal:$('visionLocal').checked,fxTitle:fx==='behind'?$('fxTitle').value:'',kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:(['auto','absent'].includes($('burned').value)),consent:$('consent').checked,sizes:files.map(f=>f.size)}
  for(let k of ['model','preferred','brand','shape'])d[k]=$(k).value
  $('consent').checked=$('vision').checked=false
  $('create').disabled=$('revise').disabled=true
@@ -200,6 +202,7 @@ async function init(){
  profile()
  await refresh()
  await providers()
+ await refreshMusicLibrary()
 }
 init()
 $('here').onclick=()=>{
@@ -263,3 +266,42 @@ mic.onclick=async()=>{
   msg.textContent='Мікрофон недоступний. Введіть текст або продиктуйте клавіатурою.'
  }
 }
+
+let musicData=null,musicBusy=false,savedMusic=[]
+async function refreshMusicLibrary(select=''){
+ savedMusic=await api('scores');$('musicLibrary').replaceChildren(new Option('Обрати збережений трек',''),...savedMusic.map(s=>new Option(s.name+' · '+s.duration.toFixed(1)+' с',s.id)));$('musicLibrary').value=select
+}
+function selectMusic(v){
+ musicData=v;$('removeTrack').checked=false;player.src='/score/'+v.id;player.hidden=wave.hidden=false
+ $('trackStart').value=0;$('trackEnd').value=v.duration;$('trackStart').max=$('trackEnd').max=v.duration
+ $('trackSource').value=v.source||'';for(const [id,platform] of [['rightsInstagram','instagram'],['rightsFacebook','facebook'],['rightsTikTok','tiktok']])$(id).checked=(v.platforms||[]).includes(platform)
+ $('audioMsg').textContent='Готово · '+v.duration.toFixed(1)+' с. Оберіть початок і кінець.';drawWave()
+}
+$('musicLibrary').onchange=()=>{let v=savedMusic.find(s=>s.id===$('musicLibrary').value);if(v)selectMusic(v)}
+const player=$('musicPreview'),wave=$('waveform')
+function drawWave(){
+ if(!musicData)return
+ const c=wave.getContext('2d'),w=wave.width,h=wave.height
+ c.clearRect(0,0,w,h);c.fillStyle='#26332f';c.fillRect(0,0,w,h)
+ let a=Math.max(0,Math.min(1,(+$('trackStart').value)/musicData.duration)),b=Math.max(a,Math.min(1,(+$('trackEnd').value)/musicData.duration))
+ c.fillStyle='#41695b';c.fillRect(a*w,0,(b-a)*w,h)
+ const pe=musicData.waveform,dx=w/pe.length
+ for(let i=0;i<pe.length;i++){const y=Math.max(2,pe[i]*h*.43);c.fillStyle=(i*dx>=a*w&&i*dx<=b*w)?'#a7ebd2':'#60736c';c.fillRect(i*dx,h/2-y,Math.max(1,dx-1),2*y)}
+ const x=player.currentTime/musicData.duration*w;c.fillStyle='#fff';c.fillRect(x,0,2,h)
+}
+$('musicFile').onchange=async()=>{
+ const f=$('musicFile').files[0];if(!f){musicData=null;return}
+ if(f.size>40000000)return alert('Аудіофайл до 40 МБ')
+ musicBusy=true;$('audioMsg').textContent='Локально готую хвилю…'
+ try{
+  const res=await fetch('/soundtrack',{method:'POST',headers:{'X-Studio':'1','X-Audio-Name':encodeURIComponent(f.name)},body:f})
+  const v=await res.json();if(!res.ok)throw Error(v)
+  selectMusic(v);await refreshMusicLibrary(v.id)
+ }catch(e){musicData=null;$('audioMsg').textContent=e.message}
+ finally{musicBusy=false}
+}
+wave.onclick=e=>{if(musicData){let rect=wave.getBoundingClientRect();player.currentTime=Math.min(musicData.duration,Math.max(0,(e.clientX-rect.left)/rect.width*musicData.duration));drawWave()}}
+$('audioIn').onclick=()=>{if(musicData){$('trackStart').value=player.currentTime.toFixed(2);drawWave()}}
+$('audioOut').onclick=()=>{if(musicData){$('trackEnd').value=player.currentTime.toFixed(2);drawWave()}}
+for(const k of ['trackStart','trackEnd'])$(k).addEventListener('input',drawWave)
+player.ontimeupdate=drawWave

@@ -13,7 +13,7 @@ def validate(p,sources):
         if type(f)!=int or not 0<=f<len(sources) or not 0<=a<b<=sources[f]['duration']+.001:raise ValueError('bounds')
         if b-a<.25:raise ValueError('too short')
         words=sources[f].get('words',[])
-        if any(x+.05<a<y-.05 or x+.05<b<y-.05 for x,y,_ in words):
+        if (t or not p.get('visual_montage')) and any(x+.05<a<y-.05 or x+.05<b<y-.05 for x,y,_ in words):
             notes.append('Межа всередині слова. Перевірте склейку.')
         key=tuple(re.findall(r'\w+',t.casefold())) or (f,a,b)
         if key in seen:notes.append('Повтор фрагмента. Звірте план.')

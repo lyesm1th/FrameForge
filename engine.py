@@ -85,6 +85,9 @@ def plan(folder,sources,opts):
         rows.extend([i,a,b,t] for a,b,t in pieces if b-a>.25)
     from autopilot import choose_plan,auto_broll,story,visual_mode,short_rows,music_requested
     opts={**opts,'visualMontage':visual_mode(sources,opts)}
+    from beat_sync import selection
+    rhythm=selection(folder,opts)
+    if rhythm:opts['beatGrid']=rhythm;opts['beatTarget']=min(opts['seconds'],rhythm['end']-rhythm['start'])
     if opts['visualMontage']:
         whole=short_rows(sources,opts)
         if whole:rows=whole
@@ -103,6 +106,8 @@ def plan(folder,sources,opts):
         scores[i]+=.2*any(abs(a-c)<.5 for c in visual['cuts'])
         scores[i]-=.08*abs(unit-(b-a))
     selected=rows if opts['visualMontage'] and len(rows)<=6 else direct(rows,scores,sources,opts,unit)
+    from beat_sync import prepare as sync_music
+    selected,beat_plan=sync_music(folder,selected,sources,opts)
     overlays=auto_broll(selected,sources,opts,unit,layers(selected,sources,opts,unit))
     from speech import readable
     cues=readable(frames_for_captions(selected,sources,opts.get('protected',[]))) if opts['subs'] else []
@@ -114,7 +119,8 @@ def plan(folder,sources,opts):
     data['auto_story']=story(selected,rows,scores,ranked,actions,sources,opts,overlays)
     data['autonomous']=opts.get('fx')=='auto'
     data['visual_montage']=opts['visualMontage']
-    data['music_mode']=music_requested(opts)
+    data['music_mode']=music_requested(opts) or bool(opts.get('track'))
+    if beat_plan:data['beat_plan']=beat_plan
     data['coverage_required']=sorted(c[0] for c in rows) if opts['visualMontage'] else []
     data['material']=analysis or {'sources':[],'reference':None}
     data['selected_sources']=sorted({c[0] for c in selected}|{x['source'] for x in overlays})

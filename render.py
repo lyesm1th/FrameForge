@@ -53,7 +53,13 @@ def render(folder):
         if data.get('grade'):
             level=next((s['exposure'] for s in src['visual']['shots'] if s['start']<=a<s['end']),128)
             transition+=f",eq=brightness={max(-.035,min(.035,(120-level)/1400)):.4f}"
-        graph.append(f'[{i}:V:0]setpts=PTS-STARTPTS,{geometry},fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=duration={d}{transition}[v{i}]')
+        freeze=next((x for x in (data.get('beat_plan') or {}).get('freezes',[]) if x['scene']==i),None)
+        tag=f'hold{i}' if freeze else f'v{i}'
+        graph.append(f'[{i}:V:0]setpts=PTS-STARTPTS,{geometry},fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=duration={d}{transition}[{tag}]')
+        if freeze:
+            first,last=freeze['first'],freeze['last']
+            if not (type(first)==int and type(last)==int and 0<=first<last<round(d*30) and last-first<=10):raise ValueError('freeze')
+            graph.append(f'[{tag}]split[fbase{i}][fref{i}];[fbase{i}][fref{i}]freezeframes=first={first}:last={last}:replace={first}[v{i}]')
         sound=f'[{i}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad' if src['audio'] else 'anullsrc=r=48000:cl=stereo'
         graph.append(f'{sound},atrim=duration={d},afade=in:d=0.01,afade=out:st={d-.01}:d=0.01[a{i}]')
         pairs+=f'[v{i}][a{i}]'
@@ -112,12 +118,20 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         else:graph.append(f"[styled]subtitles=sub.srt:force_style='FontName={font},FontSize=14,MarginV=36,Outline=2'[out]")
     else: graph.append('[styled]null[out]')
     if data.get('music_mode'):
-        from soundbed import make
-        make(folder/'original-music.wav',elapsed)
-        inputs.extend(['-i','original-music.wav'])
+        beat_plan=data.get('beat_plan')
+        if beat_plan:
+            from beat_sync import audio_path
+            start,stop=float(beat_plan['start']),float(beat_plan['end'])
+            inputs.extend(['-ss',str(start),'-t',str(min(elapsed,stop-start)),'-i',audio_path(DATA,beat_plan['track'])])
+            bedlen=min(elapsed,stop-start)
+        else:
+            from soundbed import make
+            make(folder/'original-music.wav',elapsed)
+            inputs.extend(['-i','original-music.wav'])
+            bedlen=elapsed
         level=.12 if data.get('visual_montage') else .65
         music=.8 if data.get('visual_montage') else .12
-        graph.append(f'[amb]volume={level}[orig];[{extra}:a]aresample=48000,volume={music},apad,atrim=duration={elapsed}[bed];[orig][bed]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]')
+        graph.append(f'[amb]volume={level}[orig];[{extra}:a]aresample=48000,volume={music},atrim=duration={bedlen},afade=t=in:d=0.03,afade=t=out:st={max(0,bedlen-.25)}:d=0.25,apad,atrim=duration={elapsed}[bed];[orig][bed]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]')
     run(folder,'-y',*inputs,'-filter_complex_threads','2','-filter_complex',';'.join(graph),'-map','[out]','-map','[a]','-c:v','libx264','-threads','4','-preset','veryfast','-crf','17','-ar','48000','-c:a','aac','-movflags','+faststart','clip.mp4')
     info=json.loads(run(folder,'-show_streams','-show_format','-of','json','clip.mp4',probe=True))
     save(folder/'qa.json',info)
