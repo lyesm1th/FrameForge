@@ -23,4 +23,6 @@ def outline(plan):
         role='Вступ' if not i else 'Завершення' if i==len(plan['clips'])-1 else 'Деталі'
         lines.append(f'{t:.1f}–{t+b-a:.1f} с · {role} · {text or "Відеоряд без розпізнаної мови"}')
         t+=b-a
+    for item in plan.get('overlays',[]):
+        lines.append(f"Вставка {item['at']:.1f} с · {item['duration']:.1f} с · {item['edit']} · голос основного запису")
     return '\n'.join(lines)

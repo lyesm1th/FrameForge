@@ -88,8 +88,8 @@ def pipeline(tmp):
     media=(tmp/'sample.mp4').read_bytes()
     key=hashlib.sha256(media).hexdigest()
     # Known text fixture to exercise caption timing without synthetic speech or a model download.
-    cache=tmp/(key+'.small.uk.json')
-    engine.save(cache,[[0,2,'Тест кадру'],[3,5,'Фінал']])
+    cache=tmp/(key+'.small.uk.words.json')
+    engine.save(cache,dict(segments=[[0,2,'Тест кадру'],[3,5,'Фінал']],words=[]))
     initial=cache.stat().st_mtime_ns
     d=dict(task='Тест',brand=next(iter(workflow.defaults)),model='local',shape='portrait',seconds=15,subs=True,sizes=[len(media)])
     def wait(k):
@@ -114,7 +114,7 @@ def pipeline(tmp):
     assert api('/schedule',dict(id=k,date='2030-02-03T12:30'))
     assert b'DTSTART:20300203T123000' in api('/calendar.ics')
     with zipfile.ZipFile(folder/'package.zip') as z:
-        assert z.testzip() is None and set(z.namelist())=={'outline.txt','clip.mp4','cover.jpg','post.txt'}
+        assert z.testzip() is None and set(z.namelist())=={'outline.txt','clip.mp4','cover.jpg','post.txt','sub.srt'}
     t=time.monotonic()
     rev=api('/revision',dict(d,id=k,subs=False))
     second=wait(rev)

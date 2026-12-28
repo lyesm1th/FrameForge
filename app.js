@@ -30,9 +30,11 @@ function settings(){
  $('cloud').hidden=$('model').value!=='free'
  $('frameOption').hidden=$('cloud').hidden||phone
  $('summary').textContent='Параметри · '+$('seconds').value+' с · '+$('shape').selectedOptions[0].text+($('subs').checked?' · субтитри':'')
+ const last=$('files').files[$('files').files.length-1]
+ $('insertHint').textContent=($('broll').checked&&last?'Вставка · '+last.name:'Потрібно два файли або більше.')+' Вставка перекриє також вбудовані написи основного кадру.'
  $('names').textContent=Array.from($('files').files,x=>x.name).join(' · ')||'＋ Додати відео'
 }
-$('files').addEventListener('change',()=>{$('consent').checked=$('vision').checked=false})
+$('files').addEventListener('change',()=>{$('subs').checked=$('broll').checked=false;$('consent').checked=$('vision').checked=false})
 document.onchange=settings
 function profile(){
  const brand=$('brand').value,s=profiles.brands[brand]
@@ -96,7 +98,7 @@ function show(item){
  }
  $('report').hidden=!item.technical
  if(item.technical){
-  $('stats').textContent='Сцен '+item.shots+' · без розпізнаної мови '+item.silent+' · схожих '+item.repeats+' · у монтажі '+item.fragments+' фрагм. · '+item.vision+' · '+item.technical
+  $('stats').textContent=(item.goal?item.goal+' · вставок '+item.inserts+' · груп титрів '+item.groups+' · ':'')+'Сцен '+item.shots+' · без розпізнаної мови '+item.silent+' · схожих '+item.repeats+' · у монтажі '+item.fragments+' фрагм. · '+item.vision+' · '+item.technical
   fetch(root+'outline.txt').then(r=>r.text()).then(t=>{if(current===item.id)$('scriptText').textContent=t})
  }
  $('approve').disabled=!!item.approved
@@ -114,7 +116,7 @@ async function refresh(){
   btn.textContent=(item.brand||'Studio')+' · v'+(item.version||1)+' · '+item.task
   note.textContent=[item.approved?'✓':'',item.message,item.date,item.views?((100*item.likes/item.views).toFixed(1)+'% вподобань'):''].filter(Boolean).join(' · ')
   btn.append(note)
-  btn.onclick=()=>{$('vision').checked=$('consent').checked=false;show(item);if(item.brand){$('brand').value=item.brand;profile();if(item.seconds){$('seconds').value=item.seconds;$('shape').value=item.shape;settings()}}$('msg').scrollIntoView({block:'center'})}
+  btn.onclick=()=>{$('vision').checked=$('consent').checked=false;show(item);if(item.brand){$('brand').value=item.brand;profile();if(item.seconds){$('language').value=item.language||'uk';for(const key of ['broll','cleanup','grade','steady'])$(key).checked=!!item[key];$('seconds').value=item.seconds;$('shape').value=item.shape;settings()}}$('msg').scrollIntoView({block:'center'})}
   $('list').append(btn)
  }
  const item=rows.find(x=>x.id===current)||rows.find(x=>x.progress>=0)
@@ -132,7 +134,8 @@ async function submit(revise){
  if(revise&&($('vision').checked||$('consent').checked)&&!confirm('Застосувати вибрані дозволи передачі саме до попередньої версії та її матеріалів?'))return
  if(revise)task=('Правка — '+task+' · '+rows.find(x=>x.id===current).task).slice(0,800)
  else task=($('kind').value+' · '+task).slice(0,800)
- const d={task,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:$('subs').checked,consent:$('consent').checked,sizes:files.map(f=>f.size)}
+ if(!revise&&$('broll').checked&&files.length<2)return alert('Для вставки потрібен додатковий файл.')
+ const d={task,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:$('subs').checked,consent:$('consent').checked,sizes:files.map(f=>f.size)}
  for(let k of ['model','preferred','brand','shape'])d[k]=$(k).value
  $('consent').checked=$('vision').checked=false
  $('create').disabled=$('revise').disabled=true

@@ -22,25 +22,32 @@ def inspect(folder,path):
     duration=float(data['format']['duration'])
     if not 1<=duration<=900 or not 0<v['width']*v['height']<=9000000: raise ValueError()
     return duration,any(s['codec_type']=='audio' for s in data['streams'])
-def analyze(folder,ids,status):
+def analyze(folder,ids,status,language='uk',broll=False):
+    if language not in ('uk','pl','en'):raise ValueError()
     import numpy as np
     model=None
     sources=[]
     for i,key in enumerate(ids):
         path=DATA/(key+'.media')
         duration,audio=inspect(folder,path)
-        cache=path.with_suffix('.small.uk.json')
+        cache=path.with_suffix('.small.'+language+'.words.json')
+        words=[]
         status(8+int(i*48/len(ids)),f'Мовлення · {i+1} з {len(ids)}')
-        if cache.exists(): segments=read(cache)
+        if broll and i==len(ids)-1:segments=[]
+        elif cache.exists():
+            cached=read(cache)
+            segments,words=cached['segments'],cached['words']
         elif audio:
             from faster_whisper import WhisperModel
             model=model or WhisperModel('small',device='cpu',compute_type='int8',cpu_threads=4,local_files_only=True)
             pcm=run(folder,*safe,'-i',path,'-t',str(duration),'-ac','1','-ar','16000','-f','s16le','-')
-            stream,_=model.transcribe(np.frombuffer(pcm,dtype='<i2').astype('float32')/32768,language='uk',beam_size=3,vad_filter=True)
+            stream,_=model.transcribe(np.frombuffer(pcm,dtype='<i2').astype('float32')/32768,language=language,beam_size=3,vad_filter=True,word_timestamps=True)
+            stream=list(stream)
+            words=[[round(w.start,3),round(min(w.end,duration),3),w.word.strip()] for s in stream for w in (s.words or []) if 0<=w.start<min(duration,w.end) and w.word.strip()]
             segments=[[round(s.start,3),min(duration,round(s.end,3)),s.text.strip()] for s in stream if s.end>s.start and s.start<duration]
-            save(cache,segments)
+            save(cache,dict(segments=segments,words=words))
         else: segments=[]
-        sources.append(dict(file=key,duration=duration,audio=audio,segments=segments))
+        sources.append(dict(file=key,duration=duration,audio=audio,segments=segments,words=words,language=language))
     save(folder/'sources.json',sources)
     return sources
 def rank(rows,opts):
@@ -55,9 +62,11 @@ def plan(folder,sources,opts):
     rows=[]
     pace=opts['style']['pace']
     unit={'slow':7,'normal':5,'fast':3}[pace]
+    from visual import inserts
+    from director import phrases,direct,layers,purpose,frames_for_captions
     for i,s in enumerate(sources):
-        from visual import inserts
-        pieces=inserts(s,unit)
+        if opts.get('broll') and i==len(sources)-1:continue
+        pieces=phrases(s) or inserts(s,unit)
         rows.extend([i,a,b,t] for a,b,t in pieces if b-a>.25)
     scores,mode=rank(rows,opts)
     for i,(f,a,b,t) in enumerate(rows):
@@ -70,20 +79,11 @@ def plan(folder,sources,opts):
                 scores[i]+=sum(x.casefold() in opts['task'].casefold() for x in shot['objects'])
         scores[i]+=.2*any(abs(a-c)<.5 for c in visual['cuts'])
         scores[i]-=.08*abs(unit-(b-a))
-    selected=[]
-    seen=set()
-    remaining=opts['seconds']
-    for i in sorted(range(len(rows)),key=lambda j:-scores[j]):
-        f,a,b,t=rows[i]
-        key=(sources[f]['file'],a,b)
-        if key in seen:continue
-        seen.add(key)
-        if b-a<=remaining and len(selected)<48:
-            selected.append(rows[i])
-            remaining-=b-a
-    if not selected:
-        f,a,b,t=rows[0]
-        selected=[[f,a,min(b,a+remaining),t]]
-    data=dict(clips=sorted(selected),mode=mode,settings={k:opts[k] for k in ('task','seconds','shape','subs','model','style','brand')})
+    selected=direct(rows,scores,sources,opts,unit)
+    overlays=layers(selected,sources,opts,unit)
+    cues=frames_for_captions(selected,sources) if opts['subs'] else []
+    data=dict(clips=selected,mode=mode,goal=purpose(opts['task']),overlays=overlays,cues=cues,
+              cleanup=opts.get('cleanup',False),steady=opts.get('steady',False),grade=opts.get('grade',False),
+              language=opts.get('language','uk'),settings={k:opts[k] for k in ('task','seconds','shape','subs','model','style','brand')})
     save(folder/'plan.json',data)
     return data

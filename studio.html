@@ -37,7 +37,12 @@ main>*,.row>*,dialog,details{min-width:0;overflow-wrap:anywhere}select{max-width
 <details><summary id=summary></summary>
 <label>Тривалість до<select id=seconds><option>15</option><option>30</option><option selected>45</option><option>60</option></select></label>
 <label>Формат<select id=shape><option value=portrait>9:16</option><option value=square>1:1</option><option value=wide>16:9</option></select></label>
-<label><input type=checkbox id=subs> Підтверджую, що титрів немає. Додати українські</label><small>Перевірте наявність самостійно. Без ШІ працює шаблон за ключовими словами.</small></details>
+<label>Мова запису<select id=language><option value=uk>Українська</option><option value=pl>Polski</option><option value=en>English</option></select></label>
+<label><input type=checkbox id=broll> Останній файл — вставки без звуку</label><small id=insertHint>Потрібно два файли або більше. Вставка перекриє також вбудовані написи основного кадру.</small>
+<label><input type=checkbox id=cleanup> Послабити рівномірний шум голосового запису</label>
+<label><input type=checkbox id=steady> Легке тремтіння · стабілізувати з полями</label>
+<label><input type=checkbox id=grade> М’яко вирівняти яскравість</label>
+<label><input type=checkbox id=subs> Підтверджую, що титрів немає. Підсвічувати слова мовою запису</label><small>Перевірте наявність самостійно. Без ШІ працює шаблон за ключовими словами.</small></details>
 <label hidden id=cloud><input type=checkbox id=consent> Дозволяю передати текст завдання та частину розшифровки в OpenRouter і провайдеру для одного монтажу. Без згоди працює локально.</label>
 <label hidden id=frameOption><input id=vision type=checkbox> Окремо дозволяю передати один автоматично вибраний кадр першого відео (до 384 px) через OpenRouter до Particle AI для аналізу предметів. Тільки для матеріалу, дозволеного до передачі.</label>
 <button id=create>Створити ролик →</button><p role=status id=msg></p><progress hidden max=100 id=bar></progress></section>

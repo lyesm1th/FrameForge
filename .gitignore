@@ -23,3 +23,8 @@
 !/acceptance.py
 !/layout_test.py
 !/MOBILE.md
+
+!/director.py
+!/director_checks.py
+!/motion_check.py
+!/FEATURES.md

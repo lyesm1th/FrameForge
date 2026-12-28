@@ -19,26 +19,52 @@ def render(folder):
     events=[]
     bgr=color[4:]+color[2:4]+color[:2]
     def tick(t):return stamp(t).replace(',','.')[:-1]
+    from director import highlight
+    wordstyle,emphasis=highlight(data.get('cues',[]),font,bgr,w,h,tick)
+    if data['settings']['subs']:events.extend(emphasis)
     effect=style.get('effect','bar')
+    geometry=f'scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x10131c'
+    if data.get('steady'):
+        geometry=f'scale={w-64}:{h-64}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,deshake=rx=16:ry=16:edge=blank'
     for i,(f,a,b,text) in enumerate(data['clips']):
         if not (0<=f<len(sources) and 0<=a<b<=sources[f]['duration']+.01):raise ValueError()
         src=sources[f]
         d=round(b-a,3)
         inputs.extend([*safe,'-ss',str(a),'-t',str(d),'-i',DATA/(src['file']+'.media')])
         accent=f",drawbox=x=0:y=0:w=iw/4:h=5:c=0x{color}:t=fill:enable=lt(t\\,0.6)" if style['accent'] else ''
-        graph.append(f'[{i}:V:0]setpts=PTS-STARTPTS,scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x10131c,fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=duration={d},fade=in:d=0.08,fade=out:st={d-.08}:d=0.08{accent}[v{i}]')
+        transition=''
+        if i==0:transition+=',fade=in:d=0.10'
+        if i==len(data['clips'])-1:transition+=f',fade=out:st={d-.1}:d=0.10'
+        if data.get('grade'):
+            level=next((s['exposure'] for s in src['visual']['shots'] if s['start']<=a<s['end']),128)
+            transition+=f",eq=brightness={max(-.035,min(.035,(120-level)/1400)):.4f}"
+        graph.append(f'[{i}:V:0]setpts=PTS-STARTPTS,{geometry},fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=duration={d}{transition}{accent}[v{i}]')
         sound=f'[{i}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad' if src['audio'] else 'anullsrc=r=48000:cl=stereo'
         graph.append(f'{sound},atrim=duration={d},afade=in:d=0.01,afade=out:st={d-.01}:d=0.01[a{i}]')
         pairs+=f'[v{i}][a{i}]'
         if text:
             captions.append(f'{i+1}\n{stamp(elapsed)} --> {stamp(elapsed+d)}\n{text}\n\n')
-        if style['accent'] and effect!='bar':
+        if style['accent'] and effect!='bar' and (i==0 or elapsed-last_event>=3):
+            last_event=elapsed
             end=elapsed+min(1.2,d)
             label={'arrow':'➜','count':str(i+1).zfill(2),'pop':'!' }[effect]
             motion=r'{\an7\move(-70,40,36,40,0,200)\fad(70,150)\fscx85\fscy85\t(0,220,\fscx115\fscy115)}'
             events.append(f'Dialogue: 0,{tick(elapsed)},{tick(end)},Tag,,0,0,0,,{motion}{label}')
         elapsed+=d
-    graph.append(pairs+f'concat=n={len(data["clips"])}:v=1:a=1[v][mix];[mix]loudnorm=I=-16:TP=-1.5:LRA=11[a]')
+    clean='highpass=f=70,afftdn=nr=6:nf=-45,' if data.get('cleanup') else ''
+    graph.append(pairs+f'concat=n={len(data["clips"])}:v=1:a=1[base0][mix];[mix]{clean}loudnorm=I=-16:TP=-1.5:LRA=11[a]')
+    overlays=data.get('overlays',[])
+    if len(overlays)>5:raise ValueError()
+    for j,item in enumerate(overlays):
+        source=item['source']
+        offset,d,at=item['start'],item['duration'],item['at']
+        if not (0<=source<len(sources) and 0<=offset and 1<=d<=3 and offset+d<=sources[source]['duration']+.002 and 0<=at<=elapsed-d+.002):raise ValueError()
+        inputs.extend([*safe,'-ss',str(offset),'-t',str(d),'-i',DATA/(sources[source]['file']+'.media')])
+        index=len(data['clips'])+j
+        blend='' if item['edit']=='L/J' else f',fade=t=in:d=0.15:alpha=1,fade=t=out:st={d-.15}:d=0.15:alpha=1'
+        graph.append(f'[{index}:V:0]setpts=PTS-STARTPTS,{geometry},fps=30,format=yuva420p{blend},setpts=PTS+{at}/TB[cut{j}]')
+        graph.append(f"[base{j}][cut{j}]overlay=eof_action=pass:repeatlast=0:enable='between(t,{at},{at+d})'[base{j+1}]")
+    graph.append(f'[base{len(overlays)}]null[v]')
     if events:
         header=f"""[Script Info]
 ScriptType: v4.00+
@@ -47,6 +73,7 @@ PlayResY: {h}
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Tag,Segoe UI Symbol,48,&H00{bgr},&H00FFFFFF,&H00141414,&H60141414,-1,0,0,0,100,100,0,0,1,3,2,7,0,0,0,1
+{wordstyle}
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
@@ -56,11 +83,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     logo=style.get('logo','')
     if logo and style['accent'] and re.fullmatch('[a-f0-9]{64}',logo):
         inputs.extend(['-f','image2','-pattern_type','none','-i',DATA/(logo+'.png')])
-        graph.append(f'[{len(data["clips"])}:v]scale=110:60:force_original_aspect_ratio=decrease[logo];[motion][logo]overlay=W-w-24:24[styled]')
+        graph.append(f'[{len(data["clips"])+len(overlays)}:v]scale=110:60:force_original_aspect_ratio=decrease[logo];[motion][logo]overlay=W-w-24:24[styled]')
     else:graph.append('[motion]null[styled]')
+    if emphasis:
+        captions=[f"{i}\n{stamp(g[0][0])} --> {stamp(g[-1][1])}\n{' '.join(s for _,_,s in g)}\n\n" for i,g in enumerate(data['cues'],1)]
     if captions and data['settings']['subs']:
         (folder/'sub.srt').write_text(''.join(captions),encoding='utf8')
-        graph.append(f"[styled]subtitles=sub.srt:force_style='FontName={font},FontSize=14,MarginV=36,Outline=2'[out]")
+        if emphasis:graph.append('[styled]null[out]')
+        else:graph.append(f"[styled]subtitles=sub.srt:force_style='FontName={font},FontSize=14,MarginV=36,Outline=2'[out]")
     else: graph.append('[styled]null[out]')
     run(folder,'-y',*inputs,'-filter_complex_threads','2','-filter_complex',';'.join(graph),'-map','[out]','-map','[a]','-c:v','libx264','-threads','4','-preset','veryfast','-crf','20','-ar','48000','-c:a','aac','-movflags','+faststart','clip.mp4')
     info=json.loads(run(folder,'-show_streams','-show_format','-of','json','clip.mp4',probe=True))

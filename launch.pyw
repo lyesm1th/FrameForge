@@ -5,7 +5,7 @@ def running():
     try:
         conn=http.client.HTTPConnection('127.0.0.1',8765,timeout=1)
         conn.request('GET','/health')
-        return conn.getresponse().read(64)==b'FrameForge/3'
+        return conn.getresponse().read(64)==b'FrameForge/4'
     except OSError:return False
 def main():
     url='http://127.0.0.1:8765/'

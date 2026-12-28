@@ -37,6 +37,9 @@ def enqueue(ids,d,parent=None):
     if not (1<=len(ids)<=6 and d['brand'] in defaults and d['seconds'] in (15,30,45,60) and d['shape'] in ('portrait','square','wide') and d['model'] in ('local','gemma','free') and type(d['subs'])==bool and 0<len(d['task'].strip())<=800):raise ValueError()
     opts={k:d[k] for k in ('brand','task','seconds','shape','model','subs')}
     opts.update(preferred=str(d.get('preferred','gemma3:1b'))[:40],consent=d.get('consent') is True and d['model']=='free',style=profiles()['brands'][d['brand']])
+    opts.update(language=d.get('language','uk'),broll=d.get('broll') is True,
+                steady=d.get('steady') is True,cleanup=d.get('cleanup') is True,grade=d.get('grade') is True)
+    if opts['language'] not in ('uk','en','pl') or (opts['broll'] and len(ids)<2):raise ValueError()
     opts['vision']=d.get('vision') is True and opts['model']=='free'
     version=1
     if parent:
@@ -46,7 +49,7 @@ def enqueue(ids,d,parent=None):
     folder=find_job(secrets.token_hex(16))
     folder.mkdir()
     save(folder/'request.json',dict(ids=ids,opts=opts))
-    save(folder/'state.json',dict(id=folder.name,task=opts['task'],brand=opts['brand'],parent=parent.name if parent else None,seconds=opts["seconds"],shape=opts["shape"],version=version,progress=0,message='У черзі',created=time.time()))
+    save(folder/'state.json',dict(id=folder.name,task=opts['task'],brand=opts['brand'],parent=parent.name if parent else None,language=opts['language'],broll=opts['broll'],cleanup=opts['cleanup'],steady=opts['steady'],grade=opts['grade'],seconds=opts["seconds"],shape=opts["shape"],version=version,progress=0,message='У черзі',created=time.time()))
     jobs.put(folder)
     return folder.name
 from visual import scenes,thumbnail
@@ -62,6 +65,7 @@ def package(folder,opts):
     style=opts['style']
     (folder/'post.txt').write_text('\n\n'.join(filter(None,[opts['brand'],style['tone'],text,style['cta']])),encoding='utf8')
     with zipfile.ZipFile(folder/'package.zip','w') as bundle:
+        if p['settings']['subs'] and (folder/'sub.srt').exists():bundle.write(folder/'sub.srt','sub.srt')
         for name in ['clip.mp4','cover.jpg','post.txt','outline.txt']:bundle.write(folder/name,name)
 def worker():
     while True:
@@ -74,7 +78,7 @@ def worker():
             req=read(folder/'request.json')
             opts=req['opts']
             step(3,'Перевірка матеріалів')
-            sources=analyze(folder,req['ids'],step)
+            sources=analyze(folder,req['ids'],step,opts.get('language','uk'),opts.get('broll',False))
             step(53,'Світло й зміни кадру')
             for s in sources:
                 s['visual']=scenes(folder,DATA/(s['file']+'.media'),s['duration'],s['segments'])
@@ -99,11 +103,13 @@ def worker():
             except (ValueError,subprocess.CalledProcessError):
                 step(76,'Повтор без графіки')
                 save(folder/'first_plan.json',data)
+                data.update(overlays=[],cues=[],cleanup=False,grade=False,steady=False)
                 data['settings']['style']['accent']=False
                 data['settings']['subs']=False
-                data['mode']+=' · спрощено без титрів і графіки'
+                data['mode']+=' · спрощено без ефектів, вставок і титрів'
                 save(folder/'plan.json',data)
                 seconds=render(folder)
+            state.update(inserts=len(data.get('overlays',[])),groups=len(data.get('cues',[])),goal=data['goal'])
             state['technical']='FFprobe + декодування OK'
             step(94,'Обкладинка та допис')
             package(folder,opts)
