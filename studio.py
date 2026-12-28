@@ -19,17 +19,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type',kind)
         self.send_header('Content-Length',str(len(data)))
         self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
         self.send_header('X-Frame-Options','DENY')
         self.end_headers()
         self.wfile.write(data)
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/10','text/plain')
+        if self.path=='/health':return self.reply(b'FrameForge/11','text/plain')
         if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
         if self.path=='/profiles':return self.reply(dict(profiles(),demo=not self.remote and (ROOT/'tests'/'v7'/'compare.mp4').exists()))
         if self.path=='/connections':return self.reply(status())
+        if re.fullmatch(r'/[a-f0-9]{32}/story\.json',self.path):
+            folder=DATA/self.path.split('/')[1]
+            if (folder/'plan.json').exists() and read(folder/'state.json')['progress']==100:
+                return self.reply(read(folder/'plan.json').get('auto_story',[]))
         if self.path=='/scores':
             from beat_sync import library
             return self.reply(library(DATA))

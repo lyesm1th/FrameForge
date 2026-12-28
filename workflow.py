@@ -68,6 +68,11 @@ def enqueue(ids,d,parent=None):
     opts.update(language=d.get('language','uk'),broll=d.get('broll') is True,
                 steady=d.get('steady') is True,cleanup=d.get('cleanup') is True,grade=d.get('grade') is True)
     if opts['language'] not in ('uk','en','pl') or (opts['broll'] and len(ids)<2):raise ValueError()
+    from montage_map import check_map
+    if parent and 'sceneMap' not in d:
+        previous=read(parent/'request.json')['opts'];d={**d,'sceneMap':previous.get('sceneMap',[]),'mapOrder':previous.get('mapOrder',False)}
+    opts['sceneMap'],opts['mapOrder']=check_map(d,len(ids))
+    if opts['mapOrder'] and opts['broll']:raise ValueError('map order conflicts with b-roll')
     opts['vision']=d.get('vision') is True and opts['model']=='free'
     opts['visionLocal']=d.get('visionLocal',False) is True
     opts['track']=str(d.get('track',''))

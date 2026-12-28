@@ -96,10 +96,12 @@ def choose_plan(rows,opts,analysis):
     from engine import ROOT
     terms=lambda t:set(x[:5] for x in re.findall(r'\w{4,}',t.lower()))
     wanted=terms(opts['task'])
+    notes=opts.get('sceneMap',[])
     technical=[]
     for i,(f,a,b,t) in enumerate(rows):
         info=analysis['sources'][f] if analysis and f<len(analysis['sources']) else {}
-        technical.append(len(terms(t)&wanted) + .25*len(terms(info.get('description',''))&wanted))
+        local=terms(notes[f]['prompt']) if f<len(notes) else set()
+        technical.append(len(terms(t)&wanted) + 2*len(terms(t)&local) + .25*len(terms(info.get('description',''))&(wanted|local)))
     # Preserve source diversity and keep input small on CPU. First pick best candidates from each source.
     candidate=[]
     for f in sorted(set(r[0] for r in rows)):
@@ -112,7 +114,7 @@ def choose_plan(rows,opts,analysis):
     snippets=[]
     for i in candidate:
         f,a,b,t=rows[i];info=analysis['sources'][f] if analysis else {}
-        snippets.append(f'{i}: file {f+1}, {a:.1f}-{b:.1f}, text={t[:105]!r}, view={info.get("description","")[:70]!r}')
+        snippets.append(f'{i}: file {f+1}, {a:.1f}-{b:.1f}, text={t[:105]!r}, view={info.get("description","")[:70]!r}, scene brief={notes[f]["prompt"][:140] if f<len(notes) else ""!r}')
     ref=analysis.get('reference') if analysis else None
     rhythm=opts.get('beatGrid')
     rhythm_hint=f" Music already selected: tempo {rhythm['bpm']} BPM; cut at actual beats where possible; accents/freeze on strong beats; do not shorten speech. " if rhythm else ''

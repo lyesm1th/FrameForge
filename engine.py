@@ -105,10 +105,11 @@ def plan(folder,sources,opts):
                 scores[i]+=sum(x.casefold() in opts['task'].casefold() for x in shot['objects'])
         scores[i]+=.2*any(abs(a-c)<.5 for c in visual['cuts'])
         scores[i]-=.08*abs(unit-(b-a))
-    selected=rows if opts['visualMontage'] and len(rows)<=6 else direct(rows,scores,sources,opts,unit)
+    from montage_map import ordered,annotate
+    selected=ordered(rows,scores,sources,opts) if opts.get('mapOrder') else rows if opts['visualMontage'] and len(rows)<=6 else direct(rows,scores,sources,opts,unit)
     from beat_sync import prepare as sync_music
     selected,beat_plan=sync_music(folder,selected,sources,opts)
-    overlays=auto_broll(selected,sources,opts,unit,layers(selected,sources,opts,unit))
+    overlays=[] if opts.get('mapOrder') else auto_broll(selected,sources,opts,unit,layers(selected,sources,opts,unit))
     from speech import readable
     cues=readable(frames_for_captions(selected,sources,opts.get('protected',[]))) if opts['subs'] else []
     data=dict(clips=selected,mode=mode,goal=goal,profile=profile,beat=unit,burned=opts.get('burned','unknown'),protected=opts.get('protected',[]),schema=5,overlays=overlays,cues=cues,
@@ -116,12 +117,14 @@ def plan(folder,sources,opts):
               language=opts.get('language','uk'),settings={k:opts[k] for k in ('task','seconds','shape','subs','model','style','brand')})
     from effects import prepare
     data['fx']=prepare(opts,sources,selected) if opts.get('fx')!='auto' else {'kind':'none'}
+    if opts.get('sceneMap') and any(x['effect']!='auto' or x['prompt'] for x in opts['sceneMap']):data['fx']={'kind':'none'}
     data['auto_story']=story(selected,rows,scores,ranked,actions,sources,opts,overlays)
-    data['autonomous']=opts.get('fx')=='auto'
+    annotate(data,opts,sources)
+    data['autonomous']=opts.get('fx')=='auto' or bool(opts.get('sceneMap'))
     data['visual_montage']=opts['visualMontage']
     data['music_mode']=music_requested(opts) or bool(opts.get('track'))
     if beat_plan:data['beat_plan']=beat_plan
-    data['coverage_required']=sorted(c[0] for c in rows) if opts['visualMontage'] else []
+    data['coverage_required']=sorted(set(c[0] for c in selected)) if opts.get('mapOrder') else sorted(c[0] for c in rows) if opts['visualMontage'] else []
     data['material']=analysis or {'sources':[],'reference':None}
     data['selected_sources']=sorted({c[0] for c in selected}|{x['source'] for x in overlays})
     data['settings']['style']={**EXTRA,**opts['style']}

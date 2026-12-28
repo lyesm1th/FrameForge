@@ -48,12 +48,15 @@ def render(folder):
         d=round(b-a,3)
         inputs.extend([*safe,'-ss',str(a),'-t',str(d),'-i',DATA/(src['file']+'.media')])
         transition=''
-        if i==0:transition+=',fade=in:d=0.10'
+        scene=next((x for x in data.get('auto_story',[]) if x['scene']==i),{})
+        if i==0 or scene.get('map_transition')=='fade':transition+=',fade=in:d=0.10'
         if i==len(data['clips'])-1:transition+=f',fade=out:st={d-.1}:d=0.10'
         if data.get('grade'):
             level=next((s['exposure'] for s in src['visual']['shots'] if s['start']<=a<s['end']),128)
             transition+=f",eq=brightness={max(-.035,min(.035,(120-level)/1400)):.4f}"
         freeze=next((x for x in (data.get('beat_plan') or {}).get('freezes',[]) if x['scene']==i),None)
+        if scene.get('effect')=='freeze' and d>=.7:
+            first=min(round(d*30)-3,max(0,round(scene.get('freeze_at',d/2)*30)));freeze={'first':first,'last':min(round(d*30)-2,first+7)}
         tag=f'hold{i}' if freeze else f'v{i}'
         graph.append(f'[{i}:V:0]setpts=PTS-STARTPTS,{geometry},fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=duration={d}{transition}[{tag}]')
         if freeze:

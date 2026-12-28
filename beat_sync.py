@@ -147,9 +147,12 @@ def prepare(folder,clips,sources,opts):
             d=min(maximum,max(minimum,ideal))
             if i==len(clips)-1:d=min(oldd,left)
         else:d=oldd
+        anchor=(opts.get('sceneMap') or [{}]*len(sources))[f].get('anchor') if opts.get('sceneMap') else None
+        if anchor is not None and a<=anchor<b:
+            d=min(oldd,max(d,anchor-a+.13))
         if visual and d<.25:raise ValueError('short clip after audio trim')
         end=cursor+d;target=end
-        if visual and sync and i<len(clips)-1:
+        if visual and sync and i<len(clips)-1 and anchor is None:
             # One output frame of quantization tolerance; clamp to actual source bounds.
             choices=[q for q in beats if cursor+max(.40,minimum)-.033<=q<=cursor+maximum+.033 and abs(end-q)<=min(.50,oldd*.23)]
             if choices:target=min(cursor+maximum,max(cursor+minimum,min(choices,key=lambda q:abs(q-end))))

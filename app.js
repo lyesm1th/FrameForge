@@ -17,7 +17,7 @@ $('refs').onclick=async()=>{
  }catch(e){$('suggestion').textContent='Перевірте кількість і формат файлів та стан черги.'}
 }
 const fields=['color','font','pace','tone','cta','effect','label','transition','zone','captions','size','voice']
-let profiles,current='',timer,rows=[]
+let profiles,current='',timer,rows=[],sceneCards=[]
 async function api(url,d,files=[]){
  const h=new Blob([JSON.stringify(d)])
  const r=await fetch('/'+url,d?{method:'POST',headers:{'X-Studio':'1','X-Size':h.size},body:new Blob([h,...files])}:{})
@@ -35,11 +35,30 @@ function settings(){
  $('cloud').hidden=$('model').value!=='free'
  $('frameOption').hidden=$('cloud').hidden||phone
  $('summary').textContent='Параметри · '+$('seconds').value+' с · '+$('shape').selectedOptions[0].text+((['auto','absent'].includes($('burned').value))?' · субтитри':'')
- const last=$('files').files[$('files').files.length-1]
+ const last=sceneCards.at(-1)?.file
  $('insertHint').textContent=($('broll').checked&&last?'Вставка · '+last.name:'Потрібно два файли або більше.')+' Вставка перекриє також вбудовані написи основного кадру.'
- $('names').textContent=Array.from($('files').files,x=>x.name).join(' · ')||'＋ Додати відео'
+ $('names').textContent=sceneCards.map(x=>x.file.name).join(' · ')||'＋ Додати відео'
 }
-$('files').addEventListener('change',()=>{$('screenFile').value='';$('burned').value='auto';$('broll').checked=false;$('consent').checked=$('vision').checked=false})
+function drawMap(){
+ const board=$('mapBoard');board.replaceChildren();$('montageMap').hidden=!sceneCards.length
+ const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e}
+ sceneCards.forEach((s,i)=>{
+  if(i)board.append(make('span','map-wire','⟶'))
+  const card=make('div','map-card');card.draggable=true
+  card.addEventListener('dragstart',e=>{if(['TEXTAREA','SELECT','BUTTON','VIDEO'].includes(e.target.tagName)){e.preventDefault();return}e.dataTransfer.setData('text/plain',String(i));card.classList.add('dragging')})
+  card.addEventListener('dragend',()=>card.classList.remove('dragging'))
+  card.addEventListener('dragover',e=>e.preventDefault())
+  card.addEventListener('drop',e=>{e.preventDefault();let a=Number(e.dataTransfer.getData('text/plain'));if(Number.isInteger(a)&&a>=0&&a<sceneCards.length&&a!==i){sceneCards.splice(i,0,sceneCards.splice(a,1)[0]);drawMap();settings()}})
+  const v=make('video');v.src=s.url;v.preload='metadata';v.addEventListener('loadedmetadata',()=>{if(Number.isFinite(v.duration)&&v.duration>.15)v.currentTime=Math.min(.15,v.duration/2)},{once:true});v.muted=true;v.playsInline=true;v.controls=true
+  const prompt=make('textarea');prompt.maxLength=240;prompt.placeholder='Що важливо показати саме тут?';prompt.value=s.prompt;prompt.draggable=false;prompt.oninput=()=>s.prompt=prompt.value
+  const effect=make('select');for(const [k,t] of [['auto','Ефект: вирішує режисер'],['none','Без графіки'],['zoom','Плавне наближення'],['arrow','Стрілка'],['callout','Плашка «ДЕТАЛІ»'],['freeze','Стоп-кадр']])effect.add(new Option(t,k));effect.value=s.effect;effect.onchange=()=>s.effect=effect.value
+  const transition=make('select');for(const [k,t] of [['auto','Перехід: автоматично'],['cut','Чиста склейка'],['fade','Поява з затемнення']])transition.add(new Option(t,k));transition.value=s.transition;transition.onchange=()=>s.transition=transition.value
+  const anchor=make('input');anchor.type='number';anchor.min=0;anchor.max=900;anchor.step=.1;anchor.placeholder='Секунда у файлі';anchor.setAttribute('aria-label','Секунда у файлі');anchor.value=s.anchor??'';anchor.oninput=()=>s.anchor=anchor.value===''?null:Number(anchor.value);const anchorLabel=make('label','','Стоп-кадр на секунді файлу');anchorLabel.append(anchor);anchorLabel.hidden=s.effect!=='freeze';effect.addEventListener('change',()=>anchorLabel.hidden=s.effect!=='freeze');const controls=make('div','map-controls');for(const [step,title] of [[-1,'← Раніше'],[1,'Пізніше →']]){const b=make('button','quiet',title);b.type='button';b.disabled=i+step<0||i+step>=sceneCards.length;b.onclick=()=>{[sceneCards[i],sceneCards[i+step]]=[sceneCards[i+step],sceneCards[i]];drawMap();settings()};controls.append(b)}
+  card.append(make('h3','','СЦЕНА '+String(i+1).padStart(2,'0')),v,make('p','',s.file.name),prompt,effect,anchorLabel,transition,controls);board.append(card)
+ })
+}
+$('mapMode').onchange=()=>{if($('mapMode').value==='manual')$('broll').checked=false;settings()}
+$('files').addEventListener('change',()=>{for(const s of sceneCards)URL.revokeObjectURL(s.url);sceneCards=Array.from($('files').files).map(file=>({file,url:URL.createObjectURL(file),prompt:'',effect:'auto',transition:'auto',anchor:null}));drawMap();$('screenFile').value='';$('burned').value='auto';$('broll').checked=false;$('consent').checked=$('vision').checked=false})
 document.onchange=settings
 function profile(){
  const brand=$('brand').value,s=profiles.brands[brand]
@@ -121,6 +140,7 @@ function show(item){
   if(item.note)video.onloadedmetadata=()=>{video.currentTime=Math.max(0,item.note.start-.3);video.onloadedmetadata=null}
   $('copy').hidden=$('bundle').hidden=!item.version
   $('post').textContent=''
+  $('mapResult').textContent='';fetch(root+'story.json').then(r=>r.ok?r.json():[]).then(list=>{if(current===item.id)$('mapResult').textContent=list.map(s=>'Сцена '+(s.scene+1)+' · '+s.start+'–'+s.end+' с · файл '+(s.source+1)+' · '+s.effect+' · '+s.transition+(s.request?'\nПромт: '+s.request:'')+(s.map_warning?'\n'+s.map_warning:'')).join('\n\n')}).catch(()=>{});
   if(item.version)fetch(root+'post.txt').then(r=>r.text()).then(t=>{if(current===item.id)$('post').textContent=t})
  }
  $('report').hidden=!item.technical
@@ -157,12 +177,13 @@ for(const action of ['approve','schedule','metrics'])$(action).onclick=async()=>
  refresh()
 }
 async function submit(revise){
- const files=revise?[]:Array.from($('files').files)
+ const files=revise?[]:sceneCards.map(x=>x.file)
  let task=revise?$('edit').value.trim():$('task').value.trim()
  if(!task||(!revise&&!files.length)||files.length>6||files.reduce((a,b)=>a+b.size,0)>1073741824)return alert('Додайте відео в межах ліміту та опишіть завдання.')
  if(revise&&($('vision').checked||$('consent').checked)&&!confirm('Застосувати вибрані дозволи передачі саме до попередньої версії та її матеріалів?'))return
  if(revise)task=('Правка — '+task+' · '+rows.find(x=>x.id===current).task).slice(0,800)
  else task=($('kind').value+' · '+task).slice(0,800)
+ if(!revise&&$('mapMode').value==='manual'&&$('broll').checked)return alert('Для вставок оберіть режим «Режисер обирає».');
  if(!revise&&$('broll').checked&&files.length<2)return alert('Для вставки потрібен додатковий файл.')
  const fx=$('fx').value
  if(fx==='behind'&&!$('fxTitle').value.trim())return alert('Вкажіть текст ефекту в параметрах.')
@@ -184,6 +205,7 @@ async function submit(revise){
   asset=await res.json()
  }
  const d={task,fx,asset,refAsset,track:musicData&&!$('removeTrack').checked?musicData.id:'',trackStart:+$('trackStart').value,trackEnd:+$('trackEnd').value,beatSync:$('beatSync').checked,freezeBeat:$('freezeBeat').checked,removeTrack:$('removeTrack').checked,trackSource:$('trackSource').value,trackPlatforms:[['rightsInstagram','instagram'],['rightsFacebook','facebook'],['rightsTikTok','tiktok']].filter(([id])=>$(id).checked).map(x=>x[1]),visionLocal:$('visionLocal').checked,fxTitle:fx==='behind'?$('fxTitle').value:'',kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:(['auto','absent'].includes($('burned').value)),consent:$('consent').checked,sizes:files.map(f=>f.size)}
+ if(!revise){d.mapOrder=$('mapMode').value==='manual';d.sceneMap=sceneCards.map(({prompt,effect,transition,anchor})=>({prompt,effect,transition,anchor}))}
  for(let k of ['model','preferred','brand','shape'])d[k]=$(k).value
  $('consent').checked=$('vision').checked=false
  $('create').disabled=$('revise').disabled=true
