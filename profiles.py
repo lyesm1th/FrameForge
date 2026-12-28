@@ -56,9 +56,12 @@ def artwork(events,w,h,tick,static=False):
             motion='' if static else r'\fscx15\t(0,180,\fscx100)'
             text=r'{\an7'+loc+motion+r'\bord0\shad0\p1}'+f'm 0 0 l {width} 0 {width-8} 8 0 8'
         else:
-            extra=r'\bord4\shad2'
-            if kind=='pop' and not static:extra+=r'\fscx65\fscy65\t(0,150,\fscx125\fscy125)'
-            if kind=='callout':extra+=r'\3c&H141414&\bord5'
+            extra=r'\bord1.4\shad1\blur0.5\1c&HFAFAFA&'
+            if kind=='pop' and not static:extra+=r'\fscx94\fscy94\t(0,260,0.55,\fscx100\fscy100)'
+            if kind=='callout':
+                reveal='' if static else r'\fscx1\t(0,320,0.5,\fscx100)\fad(70,110)'
+                rule=r'{\an7\bord0\shad0\p1'+rf'\pos({x},{y+size+10})'+reveal+'}'+f'm 0 0 l {size*2} 0 {size*2} 3 0 3'
+                layers.append(f'Dialogue: 0,{a},{b},Tag,,0,0,0,,{rule}')
             text=r'{\an7'+loc+extra+rf'\fs{size}'+'}'+e['label']
             if kind=='steps':
                 line=r'{\an7\bord0\shad0\p1'+rf'\pos({x},{y+size+6})'+'}m 0 0 l 9 0 9 3 47 3 47 0 56 0 56 9 47 9 47 6 9 6 9 9 0 9'

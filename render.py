@@ -9,6 +9,8 @@ def render(folder):
     from profiles import artwork,ZONES
     validate(data,sources)
     w,h={'portrait':(720,1280),'square':(720,720),'wide':(1280,720)}[data['settings']['shape']]
+    if all(s.get('geometry',{}).get('short',0)>=1080 for s in sources):
+        w,h=w*3//2,h*3//2
     style=data['settings']['style']
     color=style['color'][1:]
     font=style['font']
@@ -31,6 +33,11 @@ def render(folder):
         save(folder/'effect.json',dict(actual='none',reason='Ефект пропущено після помилки'))
         fx=None
     marks=[m for m in data.get('graphics',[]) if not fx or m['start']>=fx]
+    from directions import timeline,layers
+    spans=timeline(data)
+    if data.get('notes'):
+        marks=[dict(m,start=max(a,m['start']),end=min(b,m['end'])) for m in marks for a,b,_,_,hidden in spans
+               if not hidden and min(b,m['end'])-max(a,m['start'])>.06]
     events.extend(artwork(marks,w,h,tick,data.get('static',False)))
     geometry=f'scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x10131c'
     if data.get('steady'):
@@ -54,7 +61,8 @@ def render(folder):
             captions.append(f'{i+1}\n{stamp(elapsed)} --> {stamp(elapsed+d)}\n{text}\n\n')
         elapsed+=d
     clean='highpass=f=70,afftdn=nr=6:nf=-45,' if data.get('cleanup') else ''
-    graph.append(pairs+f'concat=n={len(data["clips"])}:v=1:a=1[base0][mix];[mix]{clean}loudnorm=I=-16:TP=-1.5:LRA=11[a]')
+    normalize='loudnorm=I=-16:TP=-1.5:LRA=11' if elapsed>=3 and any(s['audio'] for s in sources) else 'alimiter=limit=0.84:level=false'
+    graph.append(pairs+f'concat=n={len(data["clips"])}:v=1:a=1[base0][mix];[mix]{clean}{normalize}[a]')
     overlays=data.get('overlays',[])
     if len(overlays)>5:raise ValueError()
     for j,item in enumerate(overlays):
@@ -67,11 +75,14 @@ def render(folder):
         graph.append(f'[{index}:V:0]setpts=PTS-STARTPTS,{geometry},fps=30,format=yuva420p{blend},setpts=PTS+{at}/TB[cut{j}]')
         graph.append(f"[base{j}][cut{j}]overlay=eof_action=pass:repeatlast=0:enable='between(t,{at},{at+d})'[base{j+1}]")
     extra=len(data['clips'])+len(overlays)
+    graph_copy=[]
+    switch=layers(data,graph_copy,events,w,h,tick)
     if fx:
         inputs.extend([*safe,'-i','effect.mp4'])
-        graph.append(f'[{extra}:v]scale={w}:{h},setsar=1[art];[base{len(overlays)}][art]overlay=eof_action=pass:repeatlast=0[v]')
+        graph.append(f'[{extra}:v]scale={w}:{h},setsar=1[art];[base{len(overlays)}][art]overlay=eof_action=pass:repeatlast=0{switch}[v]')
         extra+=1
     else:graph.append(f'[base{len(overlays)}]null[v]')
+    graph.extend(graph_copy)
     if events:
         header=f"""[Script Info]
 ScriptType: v4.00+
@@ -79,18 +90,18 @@ PlayResX: {w}
 PlayResY: {h}
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Tag,Segoe UI Symbol,48,&H00{bgr},&H00FFFFFF,&H00141414,&H60141414,-1,0,0,0,100,100,0,0,1,3,2,7,0,0,0,1
+Style: Tag,Segoe UI Semibold,48,&H00{bgr},&H00FFFFFF,&H00141414,&H60141414,-1,0,0,0,100,100,0,0,1,3,2,7,0,0,0,1
 {wordstyle}
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
         (folder/'motion.ass').write_text(header+'\n'.join(events)+'\n',encoding='utf8')
-        graph.append('[v]ass=motion.ass[motion]')
-    else:graph.append('[v]null[motion]')
+        graph.append('[directed]ass=motion.ass[motion]')
+    else:graph.append('[directed]null[motion]')
     logo=style.get('logo','')
     if logo and style['accent'] and re.fullmatch('[a-f0-9]{64}',logo):
         inputs.extend(['-f','image2','-pattern_type','none','-i',DATA/(logo+'.png')])
-        graph.append(f'[{extra}:v]scale=110:60:force_original_aspect_ratio=decrease[logo];[motion][logo]overlay=W-w-{int(.20*w)}:{int(.16*h)}[styled]')
+        graph.append(f'[{extra}:v]scale=110:60:force_original_aspect_ratio=decrease[logo];[motion][logo]overlay=W-w-{int(.20*w)}:{int(.16*h)}{switch}[styled]')
     else:graph.append('[motion]null[styled]')
     if emphasis:
         captions=[f"{i}\n{stamp(g[0][0])} --> {stamp(g[-1][1])}\n{' '.join(s for _,_,s in g)}\n\n" for i,g in enumerate(data['cues'],1)]
@@ -99,7 +110,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if emphasis:graph.append('[styled]null[out]')
         else:graph.append(f"[styled]subtitles=sub.srt:force_style='FontName={font},FontSize=14,MarginV=36,Outline=2'[out]")
     else: graph.append('[styled]null[out]')
-    run(folder,'-y',*inputs,'-filter_complex_threads','2','-filter_complex',';'.join(graph),'-map','[out]','-map','[a]','-c:v','libx264','-threads','4','-preset','veryfast','-crf','20','-ar','48000','-c:a','aac','-movflags','+faststart','clip.mp4')
+    run(folder,'-y',*inputs,'-filter_complex_threads','2','-filter_complex',';'.join(graph),'-map','[out]','-map','[a]','-c:v','libx264','-threads','4','-preset','veryfast','-crf','17','-ar','48000','-c:a','aac','-movflags','+faststart','clip.mp4')
     info=json.loads(run(folder,'-show_streams','-show_format','-of','json','clip.mp4',probe=True))
     save(folder/'qa.json',info)
     v,a=info['streams'][:2]

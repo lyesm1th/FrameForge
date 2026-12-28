@@ -26,9 +26,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/6','text/plain')
+        if self.path=='/health':return self.reply(b'FrameForge/7','text/plain')
         if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
-        if self.path=='/profiles':return self.reply(dict(profiles(),demo=(ROOT/'tests'/'effects-v6'/'FrameForge-10.mp4').exists()))
+        if self.path=='/profiles':return self.reply(dict(profiles(),demo=not self.remote and (ROOT/'tests'/'v7'/'compare.mp4').exists()))
         if self.path=='/connections':return self.reply(status())
         if re.fullmatch(r'/[a-f0-9]{32}/(outline\.txt|cover\.jpg|post\.txt|package\.zip)',self.path):
             p=DATA/self.path[1:]
@@ -39,9 +39,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(calendar(read(p) for p in DATA.glob('*/state.json')),'text/calendar; charset=utf-8')
         if self.path=='/history':
             return self.reply([read(p) for p in sorted(DATA.glob('*/state.json'),key=lambda p:p.stat().st_mtime,reverse=True)[:40]])
-        demo=self.path=='/effects-demo.mp4'
+        previews={'/effects-demo.mp4':'effects-v6/FrameForge-10.mp4',
+                  '/compare-v7.mp4':'v7/compare.mp4',
+                  '/real-demo.mp4':'real-effects-demo/FrameForge_Real_75s.mp4'}
+        demo=not self.remote and self.path in previews
         if demo or re.fullmatch('/[a-f0-9]{32}/clip[.]mp4',self.path):
-            p=ROOT/'tests'/'effects-v6'/'FrameForge-10.mp4' if demo else DATA/self.path[1:]
+            p=ROOT/'tests'/previews[self.path] if demo else DATA/self.path[1:]
             if p.exists() and (demo or read(p.parent/'state.json')['progress']==100):
                 n=p.stat().st_size
                 m=re.fullmatch(r'bytes=(\d+)-(\d*)',self.headers.get('Range',''))
@@ -65,6 +68,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
     def do_POST(self):
         if not self.valid() or self.headers.get('X-Studio')!='1':return self.send_error(403)
+        if self.path=='/dictate':
+            try:
+                from directions import dictate
+                n=int(self.headers['Content-Length'])
+                if not 1<=n<=2500000 or jobs.unfinished_tasks:raise ValueError()
+                return self.reply(dictate(self.rfile.read(n)))
+            except Exception:return self.reply('Не вдалося розпізнати. Перевірте запис і дочекайтеся завершення черги.',code=400)
         if self.path=='/screen' and not self.remote:
             try:
                 import io
@@ -103,10 +113,15 @@ class Handler(BaseHTTPRequestHandler):
                     elif self.path=='/stop':
                         if jobs.unfinished_tasks:return self.reply('Спочатку дочекайтеся черги',code=409)
                         threading.Thread(target=self.server.shutdown).start()
-                    elif self.path in ('/approve','/revision','/schedule','/metrics'):
+                    elif self.path in ('/point','/approve','/revision','/schedule','/metrics'):
                         folder=find_job(d['id'])
                         state=read(folder/'state.json')
                         if state['progress']!=100:raise ValueError()
+                        if self.path=='/point':
+                            try:return self.reply(pinpoint(folder,d))
+                            except (ValueError,TypeError,KeyError) as exc:
+                                from directions import HINT
+                                return self.reply(str(exc) if isinstance(exc,ValueError) and str(exc).startswith(('Спробуйте','Вкажіть','Розділіть','До 12')) else HINT,code=400)
                         if self.path=='/revision':
                             ids=[s['file'] for s in read(folder/'sources.json')]
                             return self.reply(enqueue(ids,d,folder))

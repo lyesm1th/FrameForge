@@ -45,7 +45,7 @@ main>*,.row>*,dialog,details{min-width:0;overflow-wrap:anywhere}select{max-width
 <label>Тривалість до<select id=seconds><option>15</option><option>30</option><option selected>45</option><option>60</option></select></label>
 <label>Формат<select id=shape><option value=portrait>9:16</option><option value=square>1:1</option><option value=wide>16:9</option></select></label>
 <label>Ефект на початку<select id=fx><option value=auto>Автоматично</option><option value=none>Без ефекту</option><option value=key>Хромакей</option><option value=split>Спліт-скрін</option><option value=freeze>Стоп-кадр</option><option value=clones>Близнюки</option><option value=wall>Стіна кадрів</option><option value=orbit>Орбіта 2D</option><option value=zoom>Зум</option><option value=phone>Мокап смартфона</option><option value=behind>Текст за спиною</option><option value=saas>SaaS · скриншот</option></select></label>
-<a hidden id=effectDemo target="_blank" rel="noopener" href="/effects-demo.mp4" class=quiet>Переглянути 10 ефектів · 30 с</a><small id=fxNote></small><label hidden id=titleBox>Текст · до 18 символів<input id=fxTitle maxlength=18></label>
+<a hidden id=effectDemo target="_blank" rel="noopener" href="/compare-v7.mp4" class=quiet>Порівняти V6 і V7 · 9 с</a><small id=fxNote></small><label hidden id=titleBox>Текст · до 18 символів<input id=fxTitle maxlength=18></label>
 <label hidden id=screenBox>Скриншот або фон · PNG/JPG<input id=screenFile type=file accept="image/png,image/jpeg"></label>
 <label>Мова запису<select id=language><option value=uk>Українська</option><option value=pl>Polski</option><option value=en>English</option></select></label>
 <label><input type=checkbox id=broll> Останній файл — вставки без звуку</label><small id=insertHint>Потрібно два файли або більше. Вставка перекриє також вбудовані написи основного кадру.</small>
@@ -60,6 +60,14 @@ main>*,.row>*,dialog,details{min-width:0;overflow-wrap:anywhere}select{max-width
 <details id=report hidden><summary>Аналіз, сценарій та QA</summary><p id=stats></p><p id=findings style="white-space:pre-line"></p><p style="white-space:pre-wrap" id=scriptText></p></details>
 <details id=copy><summary>Чернетка допису</summary><p id=post></p></details>
 <button id=approve>Підходить ✓</button>
+<details id=pointBox><summary>Правка в цьому місці</summary>
+<small>Зупиніть відео або вкажіть секунди. Без кінця діапазону правка триває до 3 с.</small>
+<div style="display:flex;gap:6px;align-items:center"><input style="width:32%" id=fromSec type=number min=0 step=.1 aria-label="Від" placeholder="Від"><input style="width:32%" id=toSec type=number min=0 step=.1 aria-label="До" placeholder="До"><button class=quiet id=here>Звідси</button></div>
+<textarea maxlength=240 id=instruction placeholder="На 12–15 с зроби плавний наїзд, додай стрілку ліворуч"></textarea>
+<small>Плавний наїзд зберігає краї кадру. Стрілка ліворуч або праворуч. «Прибери графіку» залишає титри й відеовставки.</small>
+<button class=quiet id=mic>Надиктувати · 20 с</button><small role=status id=pointMsg></small>
+<button id=pointApply>Переглянути нову версію</button></details>
+<button class=quiet hidden id=previous>До попередньої версії</button>
 <textarea id=edit placeholder="Що змінити? Наприклад, акцент на сервісі"></textarea>
 <button class=quiet id=revise>Створити нову версію</button>
 <details id=calendar hidden><summary>План і результати</summary>

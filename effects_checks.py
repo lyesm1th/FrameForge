@@ -108,4 +108,4 @@ def test(root):
     assert len(meta['streams'])==1 and abs(float(meta['format']['duration'])-30)<.01
     print('30 s / 10 effects / no audio OK')
 
-if __name__=='__main__':test(e.ROOT/'tests'/'effects-v6')
+if __name__=='__main__':test(e.ROOT/'tests'/'effects-v7')

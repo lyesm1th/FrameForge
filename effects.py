@@ -15,7 +15,7 @@ WHITE='#f5f8ff'
 
 @lru_cache(maxsize=32)
 def font(size):
-    return ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/'arialbd.ttf'),max(8,size))
+    return ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/'seguisb.ttf'),max(8,size))
 
 def fit(src,w,h):
     return ImageOps.contain(src,(max(1,int(w)),max(1,int(h))),Image.Resampling.BILINEAR)
@@ -24,8 +24,7 @@ def put(dst,im,x,y):
     dst.paste(im,(int(x-im.width/2),int(y-im.height/2)),im if im.mode=='RGBA' else None)
 
 def rounded(im,radius):
-    mask=Image.new('L',im.size)
-    ImageDraw.Draw(mask).rounded_rectangle((0,0,im.width-1,im.height-1),radius,fill=255)
+    mask=edge(*im.size,int(radius))
     out=im.convert('RGBA')
     out.putalpha(mask)
     return out
@@ -40,16 +39,71 @@ def ease(t):
     t=max(0,min(t,1))
     return t*t*(3-2*t)
 
-@lru_cache(maxsize=6)
+@lru_cache(maxsize=8)
 def backdrop(w,h):
-    im=Image.new('RGB',(w,h))
+    y,x=np.mgrid[0:h,0:w].astype('float32')
+    glow=np.exp(-3*((x/w-.14)**2+(y/h-.12)**2))
+    return Image.fromarray(np.uint8(np.stack([12+32*glow,16+34*glow,19+37*glow],axis=2)))
+
+@lru_cache(maxsize=32)
+def edge(w,h,r):
+    mask=Image.new('L',(3*w,3*h))
+    ImageDraw.Draw(mask).rounded_rectangle((0,0,3*w-1,3*h-1),3*r,fill=255)
+    return mask.resize((w,h),Image.Resampling.LANCZOS)
+
+def lift(canvas,im,x,y,r):
+    tile=rounded(im,r)
+    q=max(4,int(min(canvas.size)*.025))
+    alpha=ImageOps.expand(tile.getchannel('A'),q*3).filter(ImageFilter.GaussianBlur(q))
+    shade=Image.new('RGBA',alpha.size)
+    shade.putalpha(alpha.point(lambda a:a*.65))
+    put(canvas,shade,x,y+q)
+    put(canvas,tile,x,y)
+
+def handset(card,frame,z,y):
+    w,h=card.size
+    b=int(min(w*.76,h*.421)*z)
+    a=int(b*2.04)
+    rim=max(3,round(b*.024))
+    device=Image.new('RGB',(b,a),'#090a0c')
+    d=ImageDraw.Draw(device)
+    for i,c in enumerate(('#575c60','#e1e0db','#939591','#38383a')):
+        d.rounded_rectangle((i,i,b-i-1,a-i-1),b*.145-i,outline=c)
+    sw,sh=b-2*rim,a-2*rim
+    screen=ImageOps.fit(frame,(sw,sh)).filter(ImageFilter.GaussianBlur(b*.045))
+    screen=ImageEnhance.Brightness(screen).enhance(.45)
+    put(screen,fit(frame,sw,sh-b*.18),sw/2,sh/2)
+    put(device,rounded(screen,b*.12),b/2,a/2)
+    d.rounded_rectangle((b*.365,b*.047,b*.635,b*.119),b*.04,fill='#030406')
+    d.ellipse((b*.571,b*.065,b*.604,b*.098),fill='#16212d')
+    d.rounded_rectangle((b*.34,a-b*.069,b*.66,a-b*.061),2,fill=WHITE)
+    lift(card,device,w*.5,y,b*.145)
+
+@lru_cache(maxsize=64)
+def glyph(i,accent):
+    im=Image.new('RGBA',(192,192))
     d=ImageDraw.Draw(im)
-    for i in range(h):
-        z=i/h
-        d.line((0,i,w,i),fill=(int(16+25*z),int(23+23*z),int(42+34*z)))
-    for i in range(-2,3):
-        d.ellipse((w*.5-h*.38+i*6,h*.46-h*.38+i*6,w*.5+h*.38-i*6,h*.46+h*.38-i*6),outline='#394668',width=1)
+    d.ellipse((2,2,189,189),fill=(14,21,26,218),outline=(246,247,246,158),width=3)
+    def line(*points,c=WHITE):d.line(points,c,7,joint='curve')
+    if i==0:
+        line(41,91,96,49,151,91)
+        line(57,81,57,139,135,139,135,81)
+        for y in (99,118):line(75,y,117,y,c=accent)
+    elif i==1:
+        for k in (27,48,69):d.arc((96-k,126-k,96+k,126+k),226,314,fill=WHITE,width=7)
+        d.ellipse((87,117,105,135),fill=accent)
+    elif i==2:
+        d.arc((71,48,121,112),180,360,fill=WHITE,width=7)
+        d.rounded_rectangle((56,80,136,139),9,outline=WHITE,width=7)
+        line(96,101,96,120,c=accent)
+    else:
+        line(96,43,142,62,137,105,122,128,96,147,70,128,55,105,50,62,96,43)
+        line(74,94,90,110,119,80,c=accent)
     return im
+
+def icon(im,x,y,r,angle,index,accent):
+    n=int(2*r)
+    put(im,glyph(index,accent).resize((n,n),Image.Resampling.LANCZOS),x,y)
 
 def inspect_mask(frames):
     """Conservative green-screen gate, including border coverage and temporal stability."""
@@ -71,78 +125,47 @@ def matte(im):
     out.putalpha(Image.fromarray(alpha).filter(ImageFilter.GaussianBlur(.65)))
     return out
 
-def icon(im,x,y,r,angle,index,accent):
-    d=ImageDraw.Draw(im)
-    x,y,r=int(x),int(y),int(r)
-    d.ellipse((x-r,y-r,x+r,y+r),fill=accent if index%2==0 else WHITE,outline=INK,width=2)
-    z=.47*r
-    if index==0:
-        d.rectangle((x-z,y-z*.35,x+z,y+z),outline=INK,width=3)
-        d.arc((x-z*.65,y-z*1.3,x+z*.65,y+z*.45),180,360,fill=INK,width=3)
-    elif index==1:
-        d.line([(x-z,y),(x-z*.25,y+z*.7),(x+z,y-z*.7)],fill=INK,width=4)
-    elif index==2:
-        for i in (-1,0,1):d.line((x-z,y+i*z*.7,x+z,y+i*z*.7),fill=INK,width=3)
-    else:
-        d.line([(x-z,y+z),(x,y-z),(x+z,y+z)],fill=INK,width=4)
-
 def paint(kind,frame,other,photos,art,t,size,accent,title,freeze,keyed=True):
     w,h=size
     u=min(w,h)
     card=backdrop(w,h).copy()
     full=Image.new('RGB',size,INK)
     put(full,fit(frame,w,h),w/2,h/2)
-    enter=ease(t*5)
+    enter=1-(1-min(1,t*3.7))**4
+    fade=ease(min(t,1-t)*7)
     if kind=='zoom':
-        z=.80+.2*ease(t)
+        z=.90+.10*ease(t)
         put(card,fit(frame,w*z,h*z),w/2,h/2)
     elif kind=='freeze':
         if not .34<t<.66:return full
         put(card,fit(freeze,w*.91,h*.91),w/2,h/2)
-        draw=ImageDraw.Draw(card)
-        for i in (0,1):
-            x=w*.12+i*u*.036
-            draw.rectangle((x,h*.15,x+u*.021,h*.15+u*.085),fill=accent)
     elif kind=='split':
         for i,source in enumerate([frame,other]):
-            wide=w>h
-            x=w*(.25+.5*i) if wide else w/2
-            y=h/2 if wide else h*(.25+.5*i)
-            im=fit(source,w*(.465 if wide else .92),h*(.92 if wide else .465))
-            put(card,rounded(im,u*.025),x,y)
-        line=(w*.5,h*.15,w*.5,h*.85) if w>h else (w*.12,h*.5,w*.88,h*.5)
-        ImageDraw.Draw(card).line(line,fill=accent,width=max(2,int(.006*u)))
+            across=w>=h or frame.width<frame.height
+            x=w*(.27+.46*i) if across else w/2
+            y=h*.5 if across else h*(.27+.46*i)
+            im=fit(source,w*(.446 if across else .92),h*(.92 if across else .446))
+            lift(card,im,x,y+u*.09*(1-enter)*(1-2*i),u*.012)
     elif kind=='wall':
         for i,photo in enumerate(photos):
             z=.72+.28*ease(t*4-.18*i)
             im=fit(photo,w*.422*z,h*.271*z)
             x=w*(.27+.46*(i%2))
             y=h*(.207+.293*(i//2))+(1-z)*u*.13
-            put(card,rounded(ImageOps.expand(im,2,accent if i==2 else WHITE),u*.016),x,y)
+            put(card,rounded(im,u*.012),x,y)
     elif kind=='phone':
-        ph=min(.81*h,1.65*w)*(.67+.33*enter)
-        pw=ph*.51
-        phone=Image.new('RGB',(int(pw),int(ph)),INK)
-        put(phone,fit(frame,pw*.93,ph*.88),pw/2,ph/2)
-        d=ImageDraw.Draw(phone)
-        d.rounded_rectangle((1,1,pw-2,ph-2),pw*.13,outline='#e3e9ff',width=max(2,int(pw*.012)))
-        d.rounded_rectangle((pw*.34,ph*.03,pw*.66,ph*.052),pw*.03,fill='#424963')
-        d.line((pw*.34,ph*.963,pw*.66,ph*.963),fill=WHITE,width=2)
-        put(card,rounded(phone,pw*.125),w/2,h*(.5+.32*(1-enter)))
+        handset(card,frame,.91+.09*enter,h*(.5+.07*(1-enter)))
     elif kind=='saas':
-        card=ImageEnhance.Brightness(full).enhance(.34)
+        card=ImageEnhance.Brightness(full.filter(ImageFilter.GaussianBlur(u*.012))).enhance(.38)
+        z=.87+.13*enter
         shot=art if art is not None else freeze
-        z=.62+.38*enter
-        im=fit(shot,w*.87*z,h*.63*z)
-        plate=ImageOps.expand(im,border=(6,int(.07*u),6,6),fill=WHITE)
-        d=ImageDraw.Draw(plate)
-        for i,c in enumerate(('#ff755e','#f6bf54','#58be9b')):
-            x=u*(.042+.035*i)
-            d.ellipse((x,u*.025,x+u*.018,u*.043),fill=c)
-        put(card,rounded(plate,u*.032),w/2,h*(.49+.15*(1-enter)))
+        im=fit(shot,w*.83*z,h*.64*z)
+        lift(card,im,w*.5,h*(.47+.08*(1-enter)),u*.025)
     elif kind=='side':
-        put(card,fit(frame,w*.87,h*.65),w/2,h*.57)
-        label(card,title,w/2,h*.16,.86*w,u*.13,accent)
+        put(card,fit(frame,w*(1-.10*fade),h*(1-.31*fade)),w/2,h*(.5+.075*fade))
+        if fade>.75:
+            label(card,title,w/2,h*(.142+.015*(1-enter)),.77*w,u*.074)
+            ImageDraw.Draw(card).line((w*.46,h*.19,w*(.46+.08*enter),h*.19),accent,3)
     elif kind in ('key','clones','behind','orbit'):
         person=matte(frame) if kind!='orbit' or keyed else None
         if kind=='key' and art is not None:put(card,fit(art,w,h),w/2,h/2)
@@ -158,13 +181,13 @@ def paint(kind,frame,other,photos,art,t,size,accent,title,freeze,keyed=True):
             icons=[]
             for i in range(4):
                 ang=math.tau*(t*.78+i/4)
-                icons.append((math.sin(ang),w*(.5+.365*math.cos(ang)),h*(.45+.13*math.sin(ang)),i))
+                icons.append((math.sin(ang),w*(.5+.365*math.cos(ang)),h*(.45+.13*math.sin(ang)) if keyed else h*(.153+.056*math.sin(ang)),i))
             for front in (False,True):
                 if front and person is not None:put(card,fit(person,w,h),w/2,h/2)
                 for depth,x,y,i in icons:
-                    if (depth>=0)==front:icon(card,x,y,u*(.063+.014*depth),depth,i,accent)
+                    if (depth>=0)==front:icon(card,x,y,u*(.044+.007*depth),depth,i,accent)
         else:put(card,fit(person,w,h),w/2,h/2)
-    return card
+    return Image.blend(full,card,fade) if fade<1 and not keyed and kind in ('orbit','saas') else card
 
 def prepare(opts,sources,clips):
     kind=opts.get('fx','none')
@@ -175,7 +198,7 @@ def prepare(opts,sources,clips):
         elif len(sources)>=2 and opts.get('kind')=='Демонстрація':kind='split'
         elif opts.get('kind')=='Реклама' and not clips[0][3]:kind='zoom'
         else:kind='none'
-    return dict(kind=kind,title=opts.get('fxTitle') or 'СТУДІЯ',asset=opts.get('asset',''),
+    return dict(kind=kind,title=opts.get('fxTitle') or str(opts.get('brand',''))[:18] or 'СТУДІЯ',asset=opts.get('asset',''),
                 duration=round(min(3,clips[0][2]-clips[0][1]),3))
 
 def generate(folder,p,sources,data,w,h):
@@ -188,7 +211,7 @@ def generate(folder,p,sources,data,w,h):
     if seconds<.75:
         save(folder/'effect.json',dict(actual='none',reason='Короткий план'))
         return None
-    ratio=min(1,540/min(w,h))
+    ratio=1
     size=(int(w*ratio)//2*2,int(h*ratio)//2*2)
     n=round(seconds*30)
     def decode(i,start,count):
@@ -197,7 +220,7 @@ def generate(folder,p,sources,data,w,h):
         r=src.get('geometry',{}).get('ratio',w/h)
         x=max(2,int(min(size[0],size[1]*r))//2*2)
         y=max(2,int(min(size[1],size[0]/r))//2*2)
-        raw=run(folder,*safe,'-ss',str(start),'-i',path,'-an','-vf',f'fps=30,scale={x}:{y}:flags=bilinear','-frames:v',str(count),'-pix_fmt','rgb24','-f','rawvideo','-')
+        raw=run(folder,*safe,'-ss',str(start),'-i',path,'-an','-vf',f'fps=30,scale={x}:{y}:flags=bicubic','-frames:v',str(count),'-pix_fmt','rgb24','-f','rawvideo','-')
         buf=memoryview(raw)
         length=x*y*3
         if len(raw)<length:raise ValueError('frames')
@@ -226,7 +249,7 @@ def generate(folder,p,sources,data,w,h):
     held=main(round(n*.34))
     with (folder/'media.log').open('ab') as log:
         proc=subprocess.Popen([BIN/'ffmpeg.exe','-v','error','-y','-f','rawvideo','-s',f'{size[0]}x{size[1]}','-pix_fmt','rgb24',
-            '-r','30','-i','-','-an','-pix_fmt','yuv420p','-c:v','libx264','-threads','2','-preset','veryfast','-crf','16','effect.mp4'],
+            '-r','30','-i','-','-an','-pix_fmt','yuv420p','-c:v','libx264','-threads','2','-preset','veryfast','-crf','0','effect.mp4'],
             stdin=subprocess.PIPE,stderr=log,cwd=folder,creationflags=subprocess.CREATE_NO_WINDOW)
         try:
             for i in range(n):

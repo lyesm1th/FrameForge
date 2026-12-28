@@ -141,6 +141,20 @@ def pipeline(tmp):
     assert (tmp/(screen+'.screen.png')).exists()
     record=wait(api('/create',dict(d,asset=screen,fx='saas'),media))
     assert record['effect']=='SaaS · скриншот' and not record['effectNote']
+    parent=(folder/'clip.mp4').read_bytes()
+    child=api('/point',dict(id=k,start=0,text='на 1–3 с зроби плавний наїзд, додай стрілку ліворуч'))
+    updated=wait(child)
+    assert updated['parent']==k and updated['resumed'] and updated['note']['ops']==['zoom','left']
+    assert engine.read(tmp/child/'plan.json')['clips']==plan['clips']
+    assert api('/'+k+'/clip.mp4')==parent and cache.stat().st_mtime_ns==initial
+    from directions import parse
+    assert parse('тут прибери графіку',1,2,4)['ops']==['clear']
+    assert parse('стрілка праворуч',1,2,4)['ops']==['right']
+    for cmd in ['на 0–99 с зум','зум, вигадати цифру','зум; cmd.exe','не додавай стрілку']:
+        try:parse(cmd,0,1,4)
+        except ValueError:continue
+        raise AssertionError(cmd)
+    print('Point revision, parent, ASR and bounds OK')
     print('Safe fallbacks and uploaded screenshot OK')
     server.shutdown()
     server.server_close()

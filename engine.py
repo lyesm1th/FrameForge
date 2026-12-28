@@ -28,7 +28,7 @@ def inspect(folder,path,geometry=None):
             x,y=map(int,sar.split(':'))
             ratio*=x/y
         if any(abs(s.get('rotation',0))%180==90 for s in v.get('side_data_list',[])):ratio=1/ratio
-        geometry.update(ratio=round(ratio,6),track=any(i['codec_type']=='subtitle' for i in data['streams']))
+        geometry.update(short=min(v['width'],v['height']),ratio=round(ratio,6),track=any(i['codec_type']=='subtitle' for i in data['streams']))
     return duration,any(s['codec_type']=='audio' for s in data['streams'])
 def analyze(folder,ids,status,language='uk',broll=False):
     if language not in ('uk','pl','en'):raise ValueError()

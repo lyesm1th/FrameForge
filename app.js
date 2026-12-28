@@ -113,7 +113,11 @@ function show(item){
  if(changed||video.getAttribute('src')!==root+'clip.mp4'){
   video.src=$('save').href=root+'clip.mp4'
   $('bundle').href=root+'package.zip'
-  $('edit').value=''
+  $('edit').value=$('instruction').value=$('fromSec').value=$('toSec').value=''
+  $('previous').hidden=!item.parent
+  $('previous').onclick=()=>{const prev=rows.find(x=>x.id===item.parent);if(prev)show(prev)}
+  $('pointMsg').textContent=item.note?item.note.start+'–'+item.note.end+' с · '+item.note.text:''
+  if(item.note)video.onloadedmetadata=()=>{video.currentTime=Math.max(0,item.note.start-.3);video.onloadedmetadata=null}
   $('copy').hidden=$('bundle').hidden=!item.version
   $('post').textContent=''
   if(item.version)fetch(root+'post.txt').then(r=>r.text()).then(t=>{if(current===item.id)$('post').textContent=t})
@@ -190,3 +194,64 @@ async function init(){
  await providers()
 }
 init()
+$('here').onclick=()=>{
+ video.pause()
+ $('fromSec').value=video.currentTime.toFixed(2)
+ $('toSec').value=''
+}
+$('pointBox').ontoggle=()=>{if($('pointBox').open&&!$('fromSec').value)$('here').click()}
+$('pointApply').onclick=async()=>{
+ video.pause()
+ $('pointApply').disabled=true
+ try{
+  current=await api('point',{id:current,text:$('instruction').value.trim(),start:Number($('fromSec').value||video.currentTime),end:$('toSec').value?Number($('toSec').value):null})
+  await refresh()
+ }catch(e){$('pointMsg').textContent=e.message}
+ finally{$('pointApply').disabled=false}
+}
+let recording
+const mic=$('mic')
+if(!window.isSecureContext||!navigator.mediaDevices||!window.MediaRecorder){
+ mic.hidden=true
+ $('instruction').placeholder='Введіть текст або скористайтеся диктуванням клавіатури'
+}
+mic.onclick=async()=>{
+ if(recording){if(recording.state==='recording')recording.stop();return}
+ video.pause()
+ const id=current, msg=$('pointMsg'), parts=[]
+ let stream
+ mic.disabled=true
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:true})
+  const type=['audio/webm;codecs=opus','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t))
+  if(!type)throw Error()
+  const rec=new MediaRecorder(stream,{mimeType:type})
+  rec.ondataavailable=e=>parts.push(e.data)
+  rec.onstop=async()=>{
+   stream.getTracks().forEach(t=>t.stop())
+   recording=null
+   mic.disabled=true
+   mic.textContent='Надиктувати · 20 с'
+   msg.textContent='Локальне розпізнавання…'
+   try{
+    const res=await fetch('/dictate',{method:'POST',headers:{'X-Studio':'1'},body:new Blob(parts,{type})})
+    const words=await res.json()
+    if(id!==current)return
+    if(!res.ok)throw Error(words)
+    $('instruction').value=words
+    msg.textContent='Перевірте текст перед застосуванням.'
+   }catch(e){msg.textContent='Введіть команду текстом. '+e.message}
+   finally{mic.disabled=$('pointApply').disabled=false}
+  }
+  rec.start()
+  recording=rec
+  mic.disabled=false
+  $('pointApply').disabled=true
+  mic.textContent='Зупинити запис'
+  setTimeout(()=>{if(rec.state==='recording')rec.stop()},20000)
+ }catch(e){
+  stream?.getTracks().forEach(t=>t.stop())
+  mic.disabled=false
+  msg.textContent='Мікрофон недоступний. Введіть текст або продиктуйте клавіатурою.'
+ }
+}

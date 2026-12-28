@@ -36,6 +36,29 @@ def assert_style(s):
 def find_job(name):
     if not re.fullmatch('[a-f0-9]{32}',name):raise ValueError()
     return DATA/name
+def pinpoint(parent,d):
+    import secrets
+    from directions import parse,timeline
+    plan=read(parent/'plan.json')
+    sources=read(parent/'sources.json')
+    total=sum(b-a for _,a,b,_ in plan['clips'])
+    note=parse(d['text'],d['start'],d.get('end'),total)
+    plan.setdefault('notes',[]).append(note)
+    timeline(plan)
+    validate(plan,sources)
+    req=read(parent/'request.json')
+    req['opts'].update(model='local',consent=False,vision=False)
+    state=read(parent/'state.json')
+    folder=find_job(secrets.token_hex(16))
+    folder.mkdir()
+    for k in ('approved','date','metrics','review','retryable'):state.pop(k,None)
+    state.update(id=folder.name,parent=parent.name,version=state.get('version',1)+1,
+                 progress=0,created=time.time(),message='Точкова правка',note=note)
+    for name,obj in [('request',req),('sources',sources),('plan',plan),('state',state)]:
+        save(folder/(name+'.json'),obj)
+    jobs.put(folder)
+    return folder.name
+
 def enqueue(ids,d,parent=None):
     import secrets
     d={**d,'subs':d.get('subs',True)}
@@ -135,7 +158,7 @@ def worker():
                     seconds=render(folder)
                     break
                 except (ValueError,subprocess.CalledProcessError):
-                    if attempt==2:raise
+                    if attempt==2 or data.get('notes'):raise
                     if not (folder/'first_plan.json').exists():save(folder/'first_plan.json',data)
                     if attempt==0:
                         step(76,'Повтор зі статичним акцентом')
