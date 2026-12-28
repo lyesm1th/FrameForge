@@ -56,19 +56,28 @@ def plan(folder,sources,opts):
     pace=opts['style']['pace']
     unit={'slow':7,'normal':5,'fast':3}[pace]
     for i,s in enumerate(sources):
-        pieces=s['segments'] or [[a,min(a+unit,s['duration']),''] for a in range(0,int(s['duration']+.999),unit)]
+        from visual import inserts
+        pieces=inserts(s,unit)
         rows.extend([i,a,b,t] for a,b,t in pieces if b-a>.25)
     scores,mode=rank(rows,opts)
     for i,(f,a,b,t) in enumerate(rows):
         visual=sources[f]['visual']
         q=visual['quality'][int(2*a):int(2*b)]
         scores[i]+=min(1,sum(q)/max(len(q),1)/60)*.3
+        if not t and sources[f]['segments']:scores[i]-=.5
+        for shot in visual['shots']:
+            if a<=shot['keyframe']<b and 'objects' in shot:
+                scores[i]+=sum(x.casefold() in opts['task'].casefold() for x in shot['objects'])
         scores[i]+=.2*any(abs(a-c)<.5 for c in visual['cuts'])
         scores[i]-=.08*abs(unit-(b-a))
     selected=[]
+    seen=set()
     remaining=opts['seconds']
     for i in sorted(range(len(rows)),key=lambda j:-scores[j]):
         f,a,b,t=rows[i]
+        key=(sources[f]['file'],a,b)
+        if key in seen:continue
+        seen.add(key)
         if b-a<=remaining and len(selected)<48:
             selected.append(rows[i])
             remaining-=b-a

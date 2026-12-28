@@ -6,6 +6,7 @@ input,textarea,select,button,a,.drop{font:inherit;border:1px solid #393e46;backg
 .drop{text-align:center;padding:25px 12px;border:dashed 1px #657877;background:#93e9da08;cursor:pointer;overflow-wrap:anywhere;color:#96eed5}textarea{resize:vertical;margin:8px 0 16px;min-height:100px}label{display:block;margin-top:14px}input[type=checkbox]{display:inline;width:auto;accent-color:#92efd2}button,a{text-align:center;background:#99f0d3;color:#10231f;font-weight:650;margin-top:18px;border:none}button:hover,a:hover{filter:brightness(1.09)}button:disabled{opacity:.55}aside{align-self:center;text-align:center;min-width:0}.screen{border-radius:24px;overflow:hidden;border:1px solid #ffffff20;background:linear-gradient(150deg,#26383c,#14171df0 68%);height:clamp(350px,55vh,580px);display:grid;place-items:center}video{width:100%;height:100%;min-height:0;object-fit:contain;grid-area:1/1}.screen div{grid-area:1/1;color:#9bb6b2}progress{width:100%;accent-color:#99f0d3;height:6px}details{padding:8px 0}#list button{background:#20232b;color:#eee;font-weight:400;text-align:left;overflow-wrap:anywhere;margin-top:8px}#list small{display:block}[hidden]{display:none!important}summary:hover{color:white}
 @media(max-width:690px){main{display:block;margin:25px 0}.screen{height:52vh}aside{margin-top:20px}header small{font-size:12px}header{font-size:16px}aside:has(video[hidden]) .screen{display:none}}
 nav,.row{display:flex;gap:10px;align-items:center}nav{margin-left:auto}nav button,.quiet{background:#242931;color:#d9e4e8;margin:0;padding:10px;font-size:14px}dialog{background:#15191f;color:white;border:1px solid #35464a;border-radius:22px;width:min(480px,94vw);padding:24px}dialog::backdrop{background:#080910c9;backdrop-filter:blur(5px)}.row>*{flex:1;min-width:0}select,input{margin-top:4px}input[type=color]{height:44px;padding:5px}#review{text-align:left}#review a{font-size:14px;padding:10px;margin-top:8px}#review textarea{min-height:72px}summary{padding:6px 0}button:focus-visible,input:focus,textarea:focus,select:focus{outline:2px solid #99f0d3}.screen{grid-template-rows:minmax(0,1fr)}#post{white-space:pre-line;overflow-wrap:anywhere}header{flex-wrap:wrap}@media(max-width:570px){nav{width:100%}nav button{flex:1}main{margin-top:16px}aside{margin-top:10px}.row{gap:6px}select{padding:9px}}
+main>*,.row>*,dialog,details{min-width:0;overflow-wrap:anywhere}select{max-width:100%}#providers{overflow-wrap:anywhere}input[type=datetime-local]{min-width:0;max-width:100%}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32"><path fill="#99f0d3" d="M2 2H31L26 9H9V30H2ZM13 13H24L19 20H13Z"/></svg><strong>FrameForge Studio</strong><small> <b>●</b> На ноутбуці</small><nav><button id="styles">Стиль</button><button id="connect">Підключення</button></nav></header>
 <dialog id="settings"><form method="dialog"><button class="quiet">Закрити ×</button></form><h2>Підключення</h2>
@@ -15,7 +16,9 @@ nav,.row{display:flex;gap:10px;align-items:center}nav{margin-left:auto}nav butto
 <input id="secret" type="password" autocomplete="off" placeholder="Ввести або замінити ключ">
 <div class="row"><button id="store">Зберегти</button><button id="test">Тест API</button></div>
 <button class="quiet" id="forget">Видалити ключ</button><p id="connectionMsg"></p>
-<small>Ключ захищено Windows DPAPI. Кадри та звук залишаються на ноутбуці.</small>
+<small>Ключ захищено Windows DPAPI. Звук залишається на ноутбуці. Передача кадру вимагає окремої згоди.</small>
+<details><summary>Приватний Wi-Fi · HTTPS</summary><p>Лише після налаштування сертифіката за MOBILE.md. На телефоні відкриється вся історія студії.</p>
+<div class=row><button id=wifi>Увімкнути на 30 хв</button><button id=offline>Вимкнути</button></div><p id=wifiInfo></p></details>
 <button class="quiet" id="stop">Зупинити студію</button></dialog>
 <dialog id="styleBox"><form method="dialog"><button class="quiet">Закрити ×</button></form><h2 id="brandTitle"></h2><small>Стартовий профіль · звірте з брендбуком</small>
 <div class="row"><label>Колір<input type="color" id="color"></label><label>Шрифт титрів<select id="font"><option>Arial</option><option>Calibri</option><option>Verdana</option></select></label></div>
@@ -25,6 +28,7 @@ nav,.row{display:flex;gap:10px;align-items:center}nav{margin-left:auto}nav butto
 <label>Дозволений логотип PNG · до 500 КБ<input id="logo" type="file" accept="image/png"></label><label><input type="checkbox" id="remove"> Прибрати логотип</label>
 <label>Початок допису<input id="tone" maxlength="200"></label><label>Заклик до дії<input id="cta" maxlength="200"></label>
 <p>Збережеться також поточний формат. Кадр повністю вміщується без обрізання. Нові титри за замовчуванням вимкнені.</p>
+<details><summary>Темп за референсами</summary><small>Покладіть 10–15 дозволених MP4 у studio_data/references/папка бренду. Аналіз локальний. Після перевірки збережіть стиль.</small><button id=refs>Оцінити темп</button><p id=suggestion></p></details>
 <button id="apply">Зробити основним стилем</button></dialog>
 <main><section><h1>Новий ролик</h1>
 <div class=row><select id=brand aria-label="Бренд"></select><select id=kind aria-label="Задача"><option>Огляд</option><option>Демонстрація</option><option>Порада</option><option>Відгук</option></select></div>
@@ -35,8 +39,10 @@ nav,.row{display:flex;gap:10px;align-items:center}nav{margin-left:auto}nav butto
 <label>Формат<select id=shape><option value=portrait>9:16</option><option value=square>1:1</option><option value=wide>16:9</option></select></label>
 <label><input type=checkbox id=subs> Підтверджую, що титрів немає. Додати українські</label><small>Перевірте наявність самостійно. Без ШІ працює шаблон за ключовими словами.</small></details>
 <label hidden id=cloud><input type=checkbox id=consent> Дозволяю передати текст завдання та частину розшифровки в OpenRouter і провайдеру для одного монтажу. Без згоди працює локально.</label>
+<label hidden id=frameOption><input id=vision type=checkbox> Окремо дозволяю передати один автоматично вибраний кадр першого відео (до 384 px) через OpenRouter до Particle AI для аналізу предметів. Тільки для матеріалу, дозволеного до передачі.</label>
 <button id=create>Створити ролик →</button><p role=status id=msg></p><progress hidden max=100 id=bar></progress></section>
 <aside><div class=screen><div id=empty><svg width=76 height=76 viewBox="0 0 76 76"><circle cx="38" cy="38" r="36" fill="none" stroke="#819896"/><path d="M32 26L50 38L32 50Z" fill="#99f0d3"/></svg><br>Перегляд ролика</div><video controls playsinline hidden></video></div><a hidden download="FrameForge.mp4" id=save>Завантажити MP4 ↓</a><section id=review hidden><a hidden id=bundle download="FrameForge.zip">Пакет · відео, обкладинка й допис</a>
+<details id=report hidden><summary>Аналіз, сценарій та QA</summary><p id=stats></p><p style="white-space:pre-wrap" id=scriptText></p></details>
 <details id=copy><summary>Чернетка допису</summary><p id=post></p></details>
 <button id=approve>Підходить ✓</button>
 <textarea id=edit placeholder="Що змінити? Наприклад, акцент на сервісі"></textarea>
@@ -46,4 +52,5 @@ nav,.row{display:flex;gap:10px;align-items:center}nav{margin-left:auto}nav butto
 <div class=row><label>Перегляди<input type=number id=views min=0></label><label>Вподобання<input type=number id=likes min=0></label></div><button id=metrics>Записати показники</button></details>
 </section></aside></main>
 <details><summary>Історія монтажу</summary><div id=list></div></details>
+<details><summary>Контент-календар</summary><p id=agenda style="white-space:pre-line"></p><a download="FrameForge.ics" href="/calendar.ics">Експорт у календар</a></details>
 <script src="/app.js"></script></html>

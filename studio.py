@@ -4,6 +4,10 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 HOST='127.0.0.1:8765'
 URL='http://'+HOST
 class Handler(BaseHTTPRequestHandler):
+    remote=False
+    def sanitize(self,d):
+        if self.remote:d.update(vision=False,consent=False,model='gemma')
+        return d
     timeout=90
     def log_message(self,*args):pass
     def log_error(self,*args):pass
@@ -22,14 +26,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/2','text/plain')
+        if self.path=='/health':return self.reply(b'FrameForge/3','text/plain')
         if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
         if self.path=='/profiles':return self.reply(profiles())
         if self.path=='/connections':return self.reply(status())
-        if re.fullmatch(r'/[a-f0-9]{32}/(cover\.jpg|post\.txt|package\.zip)',self.path):
+        if re.fullmatch(r'/[a-f0-9]{32}/(outline\.txt|cover\.jpg|post\.txt|package\.zip)',self.path):
             p=DATA/self.path[1:]
             if p.exists() and read(p.parent/'state.json')['progress']==100:
                 return self.reply(p.read_bytes(),{'.jpg':'image/jpeg','.zip':'application/zip','.txt':'text/plain; charset=utf-8'}[p.suffix])
+        if self.path=='/calendar.ics':
+            from edition import calendar
+            return self.reply(calendar(read(p) for p in DATA.glob('*/state.json')),'text/calendar; charset=utf-8')
         if self.path=='/history':
             return self.reply([read(p) for p in sorted(DATA.glob('*/state.json'),key=lambda p:p.stat().st_mtime,reverse=True)[:40]])
         if re.fullmatch('/[a-f0-9]{32}/clip[.]mp4',self.path):
@@ -61,7 +68,16 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 n=int(self.headers['Content-Length'])
                 if not 0<n<=(750000 if self.path=="/profile" else 16384):raise ValueError()
-                d=json.loads(self.rfile.read(n))
+                d=self.sanitize(json.loads(self.rfile.read(n)))
+                if self.path=='/wifi' and not self.remote:
+                    from mobile import switch
+                    try:return self.reply(switch(Handler,DATA,d.get('enable') is True))
+                    except Exception:return self.reply('Перевірте interface.txt, сертифікат TLS і ключ. Див. MOBILE.md',code=400)
+                if self.path=='/references' and not self.remote:
+                    from visual import references
+                    if jobs.unfinished_tasks:return self.reply('Дочекайтеся завершення монтажу',code=409)
+                    if d['brand'] not in defaults:raise ValueError()
+                    return self.reply(references(DATA/'references'/d['brand']))
                 with mutex:
                     if self.path=='/profile':update_profile(d)
                     elif self.path=='/key':configure(d['key'])
@@ -94,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             n=int(self.headers['Content-Length'])
             h=int(self.headers['X-Size'])
             if not 0<h<=16384<n<=2**30 or shutil.disk_usage(DATA).free<n+2**30: raise ValueError()
-            opts=json.loads(self.rfile.read(h))
+            opts=self.sanitize(json.loads(self.rfile.read(h)))
             sizes=opts['sizes']
             if not (1<=len(sizes)<=6 and all(type(s)==int and s>0 for s in sizes) and sum(sizes)==n-h):raise ValueError()
             ids=[]

@@ -37,6 +37,7 @@ def enqueue(ids,d,parent=None):
     if not (1<=len(ids)<=6 and d['brand'] in defaults and d['seconds'] in (15,30,45,60) and d['shape'] in ('portrait','square','wide') and d['model'] in ('local','gemma','free') and type(d['subs'])==bool and 0<len(d['task'].strip())<=800):raise ValueError()
     opts={k:d[k] for k in ('brand','task','seconds','shape','model','subs')}
     opts.update(preferred=str(d.get('preferred','gemma3:1b'))[:40],consent=d.get('consent') is True and d['model']=='free',style=profiles()['brands'][d['brand']])
+    opts['vision']=d.get('vision') is True and opts['model']=='free'
     version=1
     if parent:
         old=read(parent/'state.json')
@@ -48,28 +49,20 @@ def enqueue(ids,d,parent=None):
     save(folder/'state.json',dict(id=folder.name,task=opts['task'],brand=opts['brand'],parent=parent.name if parent else None,seconds=opts["seconds"],shape=opts["shape"],version=version,progress=0,message='У черзі',created=time.time()))
     jobs.put(folder)
     return folder.name
-def scenes(folder,path,duration):
-    import numpy as np
-    cache=path.with_suffix('.scenes.json')
-    if cache.exists():return read(cache)
-    raw=run(folder,*safe,'-i',path,'-t',str(duration),'-vf','fps=2,scale=96:54,format=gray','-f','rawvideo','-')
-    frames=np.frombuffer(raw,dtype='uint8').reshape(-1,54,96).astype('float32')
-    delta=np.abs(np.diff(frames,axis=0)).mean(axis=(1,2))
-    result=dict(cuts=[round((i+1)/2,1) for i,v in enumerate(delta) if v>33],
-                quality=[round(float(v),2) for v in frames.std(axis=(1,2))])
-    save(cache,result)
-    return result
+from visual import scenes,thumbnail
+from edition import outline
 def package(folder,opts):
     p=read(folder/'plan.json')
     samples=scenes(folder,folder/'clip.mp4',opts['seconds'])
     q=samples['quality']
     best=max(range(len(q)),key=q.__getitem__)/2 if q else 0
     run(folder,'-y','-ss',str(best),'-i','clip.mp4','-frames:v','1','-q:v','2','cover.jpg')
+    (folder/'outline.txt').write_text(outline(p),encoding='utf8')
     text=next((t for _,_,_,t in p['clips'] if t),'')
     style=opts['style']
     (folder/'post.txt').write_text('\n\n'.join(filter(None,[opts['brand'],style['tone'],text,style['cta']])),encoding='utf8')
     with zipfile.ZipFile(folder/'package.zip','w') as bundle:
-        for name in ['clip.mp4','cover.jpg','post.txt']:bundle.write(folder/name,name)
+        for name in ['clip.mp4','cover.jpg','post.txt','outline.txt']:bundle.write(folder/name,name)
 def worker():
     while True:
         folder=jobs.get()
@@ -83,10 +76,24 @@ def worker():
             step(3,'Перевірка матеріалів')
             sources=analyze(folder,req['ids'],step)
             step(53,'Світло й зміни кадру')
-            for s in sources:s['visual']=scenes(folder,DATA/(s['file']+'.media'),s['duration'])
+            for s in sources:
+                s['visual']=scenes(folder,DATA/(s['file']+'.media'),s['duration'],s['segments'])
+            shots=[shot for s in sources for shot in s['visual']['shots']]
+            state.update(shots=len(shots),silent=sum(x['no_speech'] for x in shots),
+                         repeats=sum(x['duplicate_of'] is not None for x in shots),vision='Локально')
+            if opts.get('vision'):
+                from routing import describe
+                source=sources[0]
+                best=max(source['visual']['shots'],key=lambda x:x['score'])
+                tags=describe(lambda:thumbnail(folder,DATA/(source['file']+'.media'),best['keyframe']),opts)
+                if tags:
+                    best['objects']=tags['objects']
+                    state['vision']='AI · '+', '.join(tags['objects'])
+                else:state['vision']='Vision недоступне · локально'
             save(folder/'sources.json',sources)
             step(60,'Редактор відбирає фрагменти')
             data=plan(folder,sources,opts)
+            state['fragments']=len(data['clips'])
             step(72,'Монтаж · '+data['mode'])
             try:seconds=render(folder)
             except (ValueError,subprocess.CalledProcessError):
@@ -97,6 +104,7 @@ def worker():
                 data['mode']+=' · спрощено без титрів і графіки'
                 save(folder/'plan.json',data)
                 seconds=render(folder)
+            state['technical']='FFprobe + декодування OK'
             step(94,'Обкладинка та допис')
             package(folder,opts)
             step(100,f'Готово · {seconds} с · '+data['mode'])
@@ -104,12 +112,13 @@ def worker():
             step(-1,'Перевірте формат MP4/MOV та тривалість 1–900 с. '+state['message']+' · '+type(e).__name__)
         finally:jobs.task_done()
 def start():
+    for brand in defaults:(DATA/'references'/brand).mkdir(parents=True,exist_ok=True)
     for path in sorted(DATA.glob('*/state.json'),key=lambda p:p.stat().st_mtime):
         state=read(path)
         if 0<=state['progress']<100:
             if (path.parent/'request.json').exists():
                 req=read(path.parent/'request.json')
-                req['opts'].update(consent=False)
+                req['opts'].update(consent=False,vision=False)
                 save(path.parent/'request.json',req)
                 jobs.put(path.parent)
             else:save(path,dict(state,progress=-1,message='Зупинено'))

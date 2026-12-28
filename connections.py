@@ -44,10 +44,15 @@ def models():
     return [m['name'] for m in call('/api/tags')['models'] if m['name'] in ('gemma3:1b','qwen2.5:0.5b','qwen2.5:1.5b','qwen3:0.6b')]
 
 def free():
-    item=next(m for m in call('/api/v1/models',cloud=True)['data'] if m['id']=='openrouter/free')
-    pricing=item['pricing']
-    if not {'prompt','completion'}<=pricing.keys() or any(float(v)!=0 for v in pricing.values() if v is not None):raise ValueError()
-    return item
+    from routing import route
+    return route(False)
+
+def quota():
+    data=call('/api/v1/key',cloud=True,auth=True)['data']
+    daily=data['free_model_daily_requests']
+    remaining=daily['remaining']
+    if type(remaining) is not int or remaining<=0:raise ValueError('Free quota unavailable')
+    return remaining
 
 def status(test=False):
     result=dict(saved=vault.exists(),local=[],router='Без запиту')
@@ -56,8 +61,8 @@ def status(test=False):
     if test:
         try:
             free()
-            d=call('/api/v1/key',cloud=True,auth=True)['data']
-            result['router']='Ключ чинний · openrouter/free · $0 · '+str(d.get('rate_limit') or 'квота провайдера')
+            remaining=quota()
+            result['router']='Ключ чинний · openrouter/free · $0 · '+str(remaining)+' запитів до кінця доби UTC'
         except Exception:result['router']='Ключ, сервіс або ціна не підтверджені'
     return result
 
@@ -79,15 +84,18 @@ def choose(prompt,options,count):
         try:
             body=dict(model=model,messages=[dict(role='user',content=prompt)],stream=False)
             if cloud:
-                free()
-                body.update(max_tokens=200,provider={'max_price':{'prompt':0,'completion':0,'request':0}})
+                _,rule=free()
+                quota()
+                body.update(max_tokens=200,provider=rule)
                 msg=call('/api/v1/chat/completions',body,True,True)['choices'][0]['message']
             else:
                 body.update(format='json',options=dict(num_predict=160,temperature=0))
                 msg=call('/api/chat',body)['message']
             ids=json.loads(msg['content'])['ids']
+            if not isinstance(ids,list):raise ValueError()
             valid=list(dict.fromkeys(i for i in ids if type(i)==int and 0<=i<count))
             if valid:return valid,model
+            raise ValueError()
         except Exception:
             if cloud:blocked=time.time()+3600
     return [],'Шаблон · моделі недоступні або відповідь відхилено'

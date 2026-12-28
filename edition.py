@@ -1,0 +1,26 @@
+"""Publication preparation only. No network calls."""
+from datetime import datetime,timedelta,timezone
+import re
+
+def calendar(rows):
+    lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//FrameForge//Studio//UK','CALSCALE:GREGORIAN']
+    for row in rows:
+        if not row.get('approved') or not row.get('date'):continue
+        start=datetime.fromisoformat(row['date'])
+        label=re.sub(r'[^\w .ĄĘŚŁŻŹĆŃÓ-]',' ',row.get('brand','Studio'))[:26]
+        lines.extend(['BEGIN:VEVENT','UID:'+row['id']+'@frameforge.invalid',
+                      'DTSTAMP:'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ'),
+                      'DTSTART:'+start.strftime('%Y%m%dT%H%M%S'),
+                      'DTEND:'+(start+timedelta(minutes=15)).strftime('%Y%m%dT%H%M%S'),
+                      'SUMMARY:'+label+' · v'+str(row.get('version',1)),
+                      'DESCRIPTION:FrameForge '+row['id'],'END:VEVENT'])
+    return ('\r\n'.join(lines+['END:VCALENDAR',''])).encode('utf8')
+
+def outline(plan):
+    lines=[]
+    t=0
+    for i,(src,a,b,text) in enumerate(plan['clips']):
+        role='Вступ' if not i else 'Завершення' if i==len(plan['clips'])-1 else 'Деталі'
+        lines.append(f'{t:.1f}–{t+b-a:.1f} с · {role} · {text or "Відеоряд без розпізнаної мови"}')
+        t+=b-a
+    return '\n'.join(lines)

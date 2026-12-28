@@ -15,3 +15,11 @@
 !/app.js
 
 !/guard_checks.py
+
+!/mobile.py
+!/routing.py
+!/visual.py
+!/edition.py
+!/acceptance.py
+!/layout_test.py
+!/MOBILE.md

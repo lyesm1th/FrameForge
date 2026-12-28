@@ -1,4 +1,21 @@
 const $=id=>document.getElementById(id), video=document.querySelector('video')
+const phone=location.protocol==='https:'
+if(phone){
+ $('connect').hidden=$('styles').hidden=true
+ $('model').value='gemma'
+}
+for(let id of ['wifi','offline'])$(id).onclick=async()=>{
+ if(id==='wifi'&&!confirm('Відкрити доступ до всієї історії на приватній мережі на 30 хвилин?'))return
+ $('wifiInfo').textContent=(await api('wifi',{enable:id==='wifi'})).message
+}
+$('refs').onclick=async()=>{
+ $('suggestion').textContent='Локальний аналіз…'
+ try{
+  const result=await api('references',{brand:$('brand').value})
+  $('pace').value=result.pace
+  $('suggestion').textContent='Медіана між змінами кадру · '+result.median+' с. Темп запропоновано.'
+ }catch(e){$('suggestion').textContent='Перевірте кількість і формат файлів та стан черги.'}
+}
 const fields=['color','font','pace','tone','cta','effect']
 let profiles,current='',timer,rows=[]
 async function api(url,d,files=[]){
@@ -11,9 +28,11 @@ async function api(url,d,files=[]){
 window.onunhandledrejection=e=>{alert(e.reason.message);$('create').disabled=false}
 function settings(){
  $('cloud').hidden=$('model').value!=='free'
+ $('frameOption').hidden=$('cloud').hidden||phone
  $('summary').textContent='Параметри · '+$('seconds').value+' с · '+$('shape').selectedOptions[0].text+($('subs').checked?' · субтитри':'')
  $('names').textContent=Array.from($('files').files,x=>x.name).join(' · ')||'＋ Додати відео'
 }
+$('files').addEventListener('change',()=>{$('consent').checked=$('vision').checked=false})
 document.onchange=settings
 function profile(){
  const brand=$('brand').value,s=profiles.brands[brand]
@@ -40,13 +59,13 @@ $('apply').onclick=async()=>{
 }
 async function providers(test=false){
  const s=await api(test?'test':'connections',test?{}:null)
- $('providers').textContent='Ollama · '+(s.online?s.local.join(', ')||'немає сумісних моделей':'офлайн')+' · текст. OpenRouter · '+(s.saved?'ключ збережено':'без ключа')+' · текст. Vision вимкнено.'
+ $('providers').textContent='Ollama · '+(s.online?s.local.join(', ')||'немає сумісних моделей':'офлайн')+' · текст. OpenRouter · '+(s.saved?'ключ збережено':'без ключа')+' · текст. Vision · Particle AI :free за окремою згодою.'
  $('connectionMsg').textContent=s.router
  $('preferred').replaceChildren(...(s.local.length?s.local:['gemma3:1b']).map(x=>new Option(x,x)))
  $('preferred').value=localStorage.preferred||'gemma3:1b'
  if(!$('preferred').value)$('preferred').selectedIndex=0
 }
-$('model').onchange=()=>{localStorage.route=$('model').value;$('consent').checked=false}
+$('model').onchange=()=>{localStorage.route=$('model').value;$('consent').checked=$('vision').checked=false}
 $('preferred').onchange=()=>localStorage.preferred=$('preferred').value
 $('connect').onclick=()=>{$('settings').showModal();providers()}
 $('test').onclick=()=>providers(true)
@@ -75,6 +94,11 @@ function show(item){
   $('post').textContent=''
   if(item.version)fetch(root+'post.txt').then(r=>r.text()).then(t=>{if(current===item.id)$('post').textContent=t})
  }
+ $('report').hidden=!item.technical
+ if(item.technical){
+  $('stats').textContent='Сцен '+item.shots+' · без розпізнаної мови '+item.silent+' · схожих '+item.repeats+' · у монтажі '+item.fragments+' фрагм. · '+item.vision+' · '+item.technical
+  fetch(root+'outline.txt').then(r=>r.text()).then(t=>{if(current===item.id)$('scriptText').textContent=t})
+ }
  $('approve').disabled=!!item.approved
  $('approve').textContent=item.approved?'Схвалено ✓':'Підходить ✓'
  $('calendar').hidden=!item.approved
@@ -83,13 +107,14 @@ function show(item){
 async function refresh(){
  clearTimeout(timer)
  rows=await api('history')
+ $('agenda').textContent=rows.filter(x=>x.approved&&x.date).sort((a,b)=>a.date.localeCompare(b.date)).map(x=>x.date.replace('T',' ')+' · '+x.brand+' · '+x.task).join('\n')||'Схваліть ролик і вкажіть дату публікації.'
  $('list').replaceChildren()
  for(const item of rows){
   const btn=document.createElement('button'),note=document.createElement('small')
   btn.textContent=(item.brand||'Studio')+' · v'+(item.version||1)+' · '+item.task
   note.textContent=[item.approved?'✓':'',item.message,item.date,item.views?((100*item.likes/item.views).toFixed(1)+'% вподобань'):''].filter(Boolean).join(' · ')
   btn.append(note)
-  btn.onclick=()=>{show(item);if(item.brand){$('brand').value=item.brand;profile();if(item.seconds){$('seconds').value=item.seconds;$('shape').value=item.shape;settings()}}$('msg').scrollIntoView({block:'center'})}
+  btn.onclick=()=>{$('vision').checked=$('consent').checked=false;show(item);if(item.brand){$('brand').value=item.brand;profile();if(item.seconds){$('seconds').value=item.seconds;$('shape').value=item.shape;settings()}}$('msg').scrollIntoView({block:'center'})}
   $('list').append(btn)
  }
  const item=rows.find(x=>x.id===current)||rows.find(x=>x.progress>=0)
@@ -104,11 +129,12 @@ async function submit(revise){
  const files=revise?[]:Array.from($('files').files)
  let task=revise?$('edit').value.trim():$('task').value.trim()
  if(!task||(!revise&&!files.length)||files.length>6||files.reduce((a,b)=>a+b.size,0)>1073741824)return alert('Додайте відео в межах ліміту та опишіть завдання.')
+ if(revise&&($('vision').checked||$('consent').checked)&&!confirm('Застосувати вибрані дозволи передачі саме до попередньої версії та її матеріалів?'))return
  if(revise)task=('Правка — '+task+' · '+rows.find(x=>x.id===current).task).slice(0,800)
  else task=($('kind').value+' · '+task).slice(0,800)
- const d={task,id:current,seconds:+$('seconds').value,subs:$('subs').checked,consent:$('consent').checked,sizes:files.map(f=>f.size)}
+ const d={task,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:$('subs').checked,consent:$('consent').checked,sizes:files.map(f=>f.size)}
  for(let k of ['model','preferred','brand','shape'])d[k]=$(k).value
- $('consent').checked=false
+ $('consent').checked=$('vision').checked=false
  $('create').disabled=$('revise').disabled=true
  $('msg').textContent='Додаю до черги…'
  try{current=await api(revise?'revision':'create',d,files);await refresh()}
@@ -120,7 +146,7 @@ async function init(){
  profiles=await api('profiles')
  for(let name in profiles.brands)$('brand').add(new Option(name,name))
  $('brand').value=profiles.active
- $('model').value=localStorage.route||'gemma'
+ $('model').value=phone?'gemma':localStorage.route||'gemma'
  profile()
  await refresh()
  await providers()
