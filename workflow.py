@@ -69,7 +69,7 @@ def enqueue(ids,d,parent=None):
                 steady=d.get('steady') is True,cleanup=d.get('cleanup') is True,grade=d.get('grade') is True)
     if opts['language'] not in ('uk','en','pl') or (opts['broll'] and len(ids)<2):raise ValueError()
     opts['vision']=d.get('vision') is True and opts['model']=='free'
-    opts['visionLocal']=d.get('visionLocal',True) is True
+    opts['visionLocal']=d.get('visionLocal',False) is True
     opts['refAsset']=str(d.get('refAsset',''))
     if opts['refAsset'] and (not re.fullmatch('[a-f0-9]{64}',opts['refAsset']) or not (DATA/(opts['refAsset']+'.screen.png')).is_file()):raise ValueError()
     if parent and not opts['refAsset']:
@@ -143,15 +143,6 @@ def worker():
                 shots=[shot for s in sources for shot in s['visual']['shots']]
                 state.update(shots=len(shots),silent=sum(x['no_speech'] for x in shots),
                              repeats=sum(x['duplicate_of'] is not None for x in shots),vision='Локально')
-                if opts.get('vision'):
-                    from routing import describe
-                    source=sources[0]
-                    best=max(source['visual']['shots'],key=lambda x:x['score'])
-                    tags=describe(lambda:thumbnail(folder,DATA/(source['file']+'.media'),best['keyframe']),opts)
-                    if tags:
-                        best['objects']=tags['objects']
-                        state['vision']='AI · '+', '.join(tags['objects'])
-                    else:state['vision']='Vision недоступне · локально'
                 save(folder/'sources.json',sources)
                 from autopilot import analyze as analyze_material
                 assess=analyze_material(folder,sources,opts,step)

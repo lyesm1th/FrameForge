@@ -24,6 +24,7 @@ def validate(p,sources):
                 notes.append('Числа у плані відрізняються від розшифровки. Звірте оригінал.')
         total+=b-a
     if total>p['settings']['seconds']+.01:raise ValueError('duration')
+    if p.get('visual_montage') and set(p.get('coverage_required',[]))-{c[0] for c in clips}:raise ValueError('visual montage lost useful source')
     end=0
     for row in p.get('overlays',[]):
         f=row['source']

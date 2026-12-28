@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/8','text/plain')
+        if self.path=='/health':return self.reply(b'FrameForge/9','text/plain')
         if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
         if self.path=='/profiles':return self.reply(dict(profiles(),demo=not self.remote and (ROOT/'tests'/'v7'/'compare.mp4').exists()))
         if self.path=='/connections':return self.reply(status())

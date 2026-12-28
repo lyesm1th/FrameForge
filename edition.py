@@ -26,6 +26,8 @@ def outline(plan):
     for mark in plan.get('graphics',[]):lines.append(f"Графіка {mark['start']:.1f}–{mark['end']:.1f} с · {mark['kind']}")
     for item in plan.get('overlays',[]):
         lines.append(f"Вставка {item['at']:.1f} с · {item['duration']:.1f} с · {item['edit']} · голос основного запису")
+    if plan.get('visual_montage'):lines.append('Візуальний монтаж · усі придатні джерела · без випадкових титрів')
+    if plan.get('music_mode'):lines.append('Звук · оригінальний локально синтезований інструментальний супровід')
     if 'material' in plan:
         lines.append('\nАНАЛІЗ ДЖЕРЕЛ · візуальні описи не є заводськими характеристиками')
         used=set(plan.get('selected_sources',[]))

@@ -66,13 +66,13 @@ $('apply').onclick=async()=>{
 }
 async function providers(test=false){
  const s=await api(test?'test':'connections',test?{}:null)
- $('providers').textContent='Ollama · '+(s.online?s.local.join(', ')||'немає сумісних моделей':'офлайн')+' · текст. OpenRouter · '+(s.saved?'ключ збережено':'без ключа')+' · текст. Vision · Particle AI :free за окремою згодою.'
+ $('providers').textContent='Ollama · '+(s.online?s.local.join(', ')||'немає сумісних моделей':'офлайн')+' · текст. OpenRouter · '+(s.saved?'ключ збережено':'без ключа')+' · текст. Vision · підтверджений :free маршрут за окремою згодою.'
  $('connectionMsg').textContent=s.router
  $('preferred').replaceChildren(...(s.local.length?s.local:['gemma3:1b']).map(x=>new Option(x,x)))
  $('preferred').value=localStorage.preferred||'gemma3:1b'
  if(!$('preferred').value)$('preferred').selectedIndex=0
 }
-$('model').onchange=()=>{localStorage.route=$('model').value;$('consent').checked=$('vision').checked=false}
+$('model').onchange=()=>{localStorage.routeV9=$('model').value;$('consent').checked=$('vision').checked=false}
 $('preferred').onchange=()=>localStorage.preferred=$('preferred').value
 $('connect').onclick=()=>{$('settings').showModal();providers()}
 $('test').onclick=()=>providers(true)
@@ -196,7 +196,7 @@ async function init(){
  $('effectDemo').hidden=!profiles.demo
  for(let name in profiles.brands)$('brand').add(new Option(name,name))
  $('brand').value=profiles.active
- $('model').value=phone?'gemma':localStorage.route||'gemma'
+ $('model').value=phone?'gemma':localStorage.routeV9||'free'
  profile()
  await refresh()
  await providers()

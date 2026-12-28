@@ -31,10 +31,10 @@ def graphics(plan):
     if plan.get('autonomous') and plan.get('fx',{}).get('kind')=='none':
         for s in plan['auto_story']:
             kind=s['effect']
-            if kind not in ('arrow','steps'):continue
+            if kind not in ('arrow','steps','callout'):continue
             a=round(s['start']+.1,3);b=round(min(s['end']-.08,a+1.5),3)
             if b<=a:continue
-            label='➜' if kind=='arrow' else f'{s["scene"]+1} / {len(plan["clips"])}'
+            label='➜' if kind=='arrow' else (s.get('label','ДЕТАЛІ') if kind=='callout' else f'{s["scene"]+1} / {len(plan["clips"])}')
             events.append(dict(kind=kind,start=a,end=b,x=x,y=y,label=label))
         return events
     cursor=0

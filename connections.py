@@ -30,7 +30,7 @@ def configure(value):
     tmp.replace(vault)
 
 def call(path,body=None,cloud=False,auth=False):
-    conn=http.client.HTTPSConnection('openrouter.ai',timeout=12) if cloud else http.client.HTTPConnection('127.0.0.1',11434,timeout=75 if body else 2)
+    conn=http.client.HTTPSConnection('openrouter.ai',timeout=30) if cloud else http.client.HTTPConnection('127.0.0.1',11434,timeout=75 if body else 2)
     headers={'Content-Type':'application/json'}
     if auth and cloud:headers['Authorization']='Bearer '+protect(vault.read_bytes(),True).decode()
     try:
@@ -47,6 +47,10 @@ def free():
     from routing import route
     return route(False)
 
+def director_free(exclude=()):
+    from routing import director_route
+    return director_route(exclude)
+
 def quota():
     data=call('/api/v1/key',cloud=True,auth=True)['data']
     daily=data['free_model_daily_requests']
@@ -60,9 +64,9 @@ def status(test=False):
     except Exception:result.update(online=False)
     if test:
         try:
-            free()
+            model,_=director_free()
             remaining=quota()
-            result['router']='Ключ чинний · openrouter/free · $0 · '+str(remaining)+' запитів до кінця доби UTC'
+            result['router']='Ключ чинний · '+model+' · $0 · '+str(remaining)+' запитів до кінця доби UTC'
         except Exception:result['router']='Ключ, сервіс або ціна не підтверджені'
     return result
 

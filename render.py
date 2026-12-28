@@ -62,7 +62,7 @@ def render(folder):
         elapsed+=d
     clean='highpass=f=70,afftdn=nr=6:nf=-45,' if data.get('cleanup') else ''
     normalize='loudnorm=I=-16:TP=-1.5:LRA=11' if elapsed>=3 and any(s['audio'] for s in sources) else 'alimiter=limit=0.84:level=false'
-    graph.append(pairs+f'concat=n={len(data["clips"])}:v=1:a=1[base0][mix];[mix]{clean}{normalize}[a]')
+    graph.append(pairs+f'concat=n={len(data["clips"])}:v=1:a=1[base0][mix];[mix]{clean}{normalize}[amb]' if data.get('music_mode') else pairs+f'concat=n={len(data["clips"])}:v=1:a=1[base0][mix];[mix]{clean}{normalize}[a]')
     overlays=data.get('overlays',[])
     if len(overlays)>5:raise ValueError()
     for j,item in enumerate(overlays):
@@ -102,6 +102,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if logo and style['accent'] and re.fullmatch('[a-f0-9]{64}',logo):
         inputs.extend(['-f','image2','-pattern_type','none','-i',DATA/(logo+'.png')])
         graph.append(f'[{extra}:v]scale=110:60:force_original_aspect_ratio=decrease[logo];[motion][logo]overlay=W-w-{int(.20*w)}:{int(.16*h)}{switch}[styled]')
+        extra+=1
     else:graph.append('[motion]null[styled]')
     if emphasis:
         captions=[f"{i}\n{stamp(g[0][0])} --> {stamp(g[-1][1])}\n{' '.join(s for _,_,s in g)}\n\n" for i,g in enumerate(data['cues'],1)]
@@ -110,6 +111,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if emphasis:graph.append('[styled]null[out]')
         else:graph.append(f"[styled]subtitles=sub.srt:force_style='FontName={font},FontSize=14,MarginV=36,Outline=2'[out]")
     else: graph.append('[styled]null[out]')
+    if data.get('music_mode'):
+        from soundbed import make
+        make(folder/'original-music.wav',elapsed)
+        inputs.extend(['-i','original-music.wav'])
+        level=.12 if data.get('visual_montage') else .65
+        music=.8 if data.get('visual_montage') else .12
+        graph.append(f'[amb]volume={level}[orig];[{extra}:a]aresample=48000,volume={music},apad,atrim=duration={elapsed}[bed];[orig][bed]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[a]')
     run(folder,'-y',*inputs,'-filter_complex_threads','2','-filter_complex',';'.join(graph),'-map','[out]','-map','[a]','-c:v','libx264','-threads','4','-preset','veryfast','-crf','17','-ar','48000','-c:a','aac','-movflags','+faststart','clip.mp4')
     info=json.loads(run(folder,'-show_streams','-show_format','-of','json','clip.mp4',probe=True))
     save(folder/'qa.json',info)
