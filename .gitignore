@@ -1,0 +1,17 @@
+*
+!/.gitignore
+!/engine.py
+!/render.py
+!/studio.py
+!/studio.html
+!/launch.pyw
+!/connections.py
+!/workflow.py
+!/checks.py
+!/README.md
+!/ROADMAP.md
+!/requirements.txt
+!/install-shortcut.ps1
+!/app.js
+
+!/guard_checks.py
