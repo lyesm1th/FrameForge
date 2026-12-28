@@ -50,13 +50,15 @@ def analyze(folder,ids,status,language='uk',broll=False):
             from faster_whisper import WhisperModel
             model=model or WhisperModel('small',device='cpu',compute_type='int8',cpu_threads=4,local_files_only=True)
             pcm=run(folder,*safe,'-i',path,'-t',str(duration),'-ac','1','-ar','16000','-f','s16le','-')
-            stream,_=model.transcribe(np.frombuffer(pcm,dtype='<i2').astype('float32')/32768,language=language,beam_size=3,vad_filter=True,word_timestamps=True)
+            stream,_=model.transcribe(np.frombuffer(pcm,dtype='<i2').astype('float32')/32768,language=language,beam_size=3,vad_filter=True,word_timestamps=True,hotwords='WIŚNIOWSKI, Польські Брами, CRM-система' if language=='uk' else None)
             stream=list(stream)
             words=[[round(w.start,3),round(min(w.end,duration),3),w.word.strip()] for s in stream for w in (s.words or []) if 0<=w.start<min(duration,w.end) and w.word.strip()]
             segments=[[round(s.start,3),min(duration,round(s.end,3)),s.text.strip()] for s in stream if s.end>s.start and s.start<duration]
             save(cache,dict(segments=segments,words=words))
         else: segments=[]
-        sources.append(dict(file=key,geometry=geometry,duration=duration,audio=audio,segments=segments,words=words,language=language))
+        from speech import normalize
+        words,changes=normalize(words,language)
+        sources.append(dict(corrections=changes,file=key,geometry=geometry,duration=duration,audio=audio,segments=segments,words=words,language=language))
     save(folder/'sources.json',sources)
     return sources
 def rank(rows,opts):
@@ -94,10 +96,13 @@ def plan(folder,sources,opts):
         scores[i]-=.08*abs(unit-(b-a))
     selected=direct(rows,scores,sources,opts,unit)
     overlays=layers(selected,sources,opts,unit)
-    cues=frames_for_captions(selected,sources) if opts['subs'] else []
-    data=dict(clips=selected,mode=mode,goal=goal,profile=profile,beat=unit,burned=opts.get('burned','unknown'),schema=5,overlays=overlays,cues=cues,
+    from speech import readable
+    cues=readable(frames_for_captions(selected,sources,opts.get('protected',[]))) if opts['subs'] else []
+    data=dict(clips=selected,mode=mode,goal=goal,profile=profile,beat=unit,burned=opts.get('burned','unknown'),protected=opts.get('protected',[]),schema=5,overlays=overlays,cues=cues,
               cleanup=opts.get('cleanup',False),steady=opts.get('steady',False),grade=opts.get('grade',False),
               language=opts.get('language','uk'),settings={k:opts[k] for k in ('task','seconds','shape','subs','model','style','brand')})
+    from effects import prepare
+    data['fx']=prepare(opts,sources,selected)
     data['settings']['style']={**EXTRA,**opts['style']}
     data['graphics']=graphics(data)
     from quality import validate

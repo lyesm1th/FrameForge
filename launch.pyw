@@ -5,7 +5,7 @@ def running():
     try:
         conn=http.client.HTTPConnection('127.0.0.1',8765,timeout=1)
         conn.request('GET','/health')
-        return conn.getresponse().read(64)==b'FrameForge/5'
+        return conn.getresponse().read(64)==b'FrameForge/6'
     except OSError:return False
 def main():
     url='http://127.0.0.1:8765/'
@@ -13,7 +13,7 @@ def main():
         webbrowser.open(url)
         return
     import studio,importlib.util
-    for name in ['faster_whisper','numpy']:
+    for name in ['faster_whisper','numpy','PIL']:
         if not importlib.util.find_spec(name):raise RuntimeError('Відсутній модуль '+name)
     for name in ['ffmpeg.exe','ffprobe.exe']:
         if not (studio.BIN/name).is_file():raise RuntimeError('Не знайдено '+name+'. Перевірте FRAMEFORGE_BIN.')

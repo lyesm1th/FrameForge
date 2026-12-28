@@ -27,14 +27,18 @@ async function api(url,d,files=[]){
 }
 window.onunhandledrejection=e=>{alert(e.reason.message);$('create').disabled=false}
 function settings(){
+ const fx=$('fx').value
+ $('titleBox').hidden=fx!=='behind'
+ $('screenBox').hidden=phone||!['saas','key'].includes(fx)
+ $('fxNote').textContent=({clones:'Експертне відео на рівному зеленому фоні. Інакше спліт.',key:'Яскравий зелений фон без зелених деталей у кадрі.',behind:'За відсутності зеленого фону текст буде окремо.',orbit:'2D. На звичайному фоні без перекриття.',split:'Один файл — порівняння зі стоп-кадром. Два — різні відео.',saas:'Без скриншота використовується кадр відео.',auto:'Студія може залишити оригінальний кадр.'})[fx]||''
  $('cloud').hidden=$('model').value!=='free'
  $('frameOption').hidden=$('cloud').hidden||phone
- $('summary').textContent='Параметри · '+$('seconds').value+' с · '+$('shape').selectedOptions[0].text+(($('burned').value==='absent')?' · субтитри':'')
+ $('summary').textContent='Параметри · '+$('seconds').value+' с · '+$('shape').selectedOptions[0].text+((['auto','absent'].includes($('burned').value))?' · субтитри':'')
  const last=$('files').files[$('files').files.length-1]
  $('insertHint').textContent=($('broll').checked&&last?'Вставка · '+last.name:'Потрібно два файли або більше.')+' Вставка перекриє також вбудовані написи основного кадру.'
  $('names').textContent=Array.from($('files').files,x=>x.name).join(' · ')||'＋ Додати відео'
 }
-$('files').addEventListener('change',()=>{$('burned').value='unknown';$('broll').checked=false;$('consent').checked=$('vision').checked=false})
+$('files').addEventListener('change',()=>{$('screenFile').value='';$('burned').value='auto';$('broll').checked=false;$('consent').checked=$('vision').checked=false})
 document.onchange=settings
 function profile(){
  const brand=$('brand').value,s=profiles.brands[brand]
@@ -85,10 +89,11 @@ $('retry').onclick=async()=>{
 function show(item){
  const changed=current!==item.id
  if(changed&&item.kind&&!$('files').files.length&&!$('task').value.trim()){
+  $('fx').value=item.fx||'auto';$('fxTitle').value=item.fxTitle||''
   $('kind').value=item.kind
   $('brand').value=item.brand
   profile()
-  $('burned').value=item.burned||'unknown'
+  $('burned').value=item.burned==='unknown'?'auto':item.burned||'auto'
   $('seconds').value=item.seconds
   $('language').value=item.language
   $('shape').value=item.shape
@@ -116,8 +121,8 @@ function show(item){
  $('report').hidden=!item.technical
  if(item.technical){
   const q=item.review
-  $('findings').textContent=q?['Гучність '+(q.lufs??'—')+' LUFS · пік '+(q.true_peak??'—')+' dBTP','Акцентів '+item.layers+' · '+(item.resumed?'відновлено з плану':'монтаж завершено'),({present:'Вбудовані написи позначені користувачем',absent:'Відсутність написів підтверджено користувачем',unknown:'Статус написів не визначено'})[q.caption_source],...q.warnings,'Перевірте товар, написи, числа й голос перед схваленням.'].join('\n'):''
-  $('stats').textContent=(item.goal?item.goal+' · вставок '+item.inserts+' · груп титрів '+item.groups+' · ':'')+'Сцен '+item.shots+' · без розпізнаної мови '+item.silent+' · схожих '+item.repeats+' · у монтажі '+item.fragments+' фрагм. · '+item.vision+' · '+item.technical
+  $('findings').textContent=q?['Гучність '+(q.lufs??'—')+' LUFS · пік '+(q.true_peak??'—')+' dBTP','Акцентів '+item.layers+' · '+(item.resumed?'відновлено з плану':'монтаж завершено'),({auto:'Автотитри з мовлення',off:'Титри вимкнені',present:'Вбудовані написи позначені користувачем',absent:'Титри для всіх файлів',unknown:'Статус написів не визначено'})[q.caption_source],...q.warnings,'Перевірте товар, написи, числа й голос перед схваленням.'].join('\n'):''
+  $('stats').textContent=(item.effect?[item.effect,item.effectNote].filter(Boolean).join(' · ')+' · ':'')+(item.goal?item.goal+' · вставок '+item.inserts+' · груп титрів '+item.groups+' · ':'')+'Сцен '+item.shots+' · без розпізнаної мови '+item.silent+' · схожих '+item.repeats+' · у монтажі '+item.fragments+' фрагм. · '+item.vision+' · '+item.technical
   fetch(root+'outline.txt').then(r=>r.text()).then(t=>{if(current===item.id)$('scriptText').textContent=t})
  }
  $('approve').disabled=!!item.approved
@@ -135,7 +140,7 @@ async function refresh(){
   btn.textContent=(item.brand||'Studio')+' · v'+(item.version||1)+' · '+item.task
   note.textContent=[item.approved?'✓':'',item.message,item.date,item.views?((100*item.likes/item.views).toFixed(1)+'% вподобань'):''].filter(Boolean).join(' · ')
   btn.append(note)
-  btn.onclick=()=>{$('vision').checked=$('consent').checked=false;show(item);if(item.brand){$('brand').value=item.brand;profile();if(item.seconds){$('kind').value=item.kind||item.goal||'Огляд';$('burned').value=item.burned||'unknown';$('language').value=item.language||'uk';for(const key of ['broll','cleanup','grade','steady'])$(key).checked=!!item[key];$('seconds').value=item.seconds;$('shape').value=item.shape;settings()}}$('msg').scrollIntoView({block:'center'})}
+  btn.onclick=()=>{$('vision').checked=$('consent').checked=false;show(item);if(item.brand){$('brand').value=item.brand;profile();if(item.seconds){$('kind').value=item.kind||item.goal||'Огляд';$('burned').value=item.burned==='unknown'?'auto':item.burned||'auto';$('language').value=item.language||'uk';for(const key of ['broll','cleanup','grade','steady'])$(key).checked=!!item[key];$('seconds').value=item.seconds;$('shape').value=item.shape;settings()}}$('msg').scrollIntoView({block:'center'})}
   $('list').append(btn)
  }
  const item=rows.find(x=>x.id===current)||rows.find(x=>x.progress>=0||x.retryable)
@@ -154,7 +159,17 @@ async function submit(revise){
  if(revise)task=('Правка — '+task+' · '+rows.find(x=>x.id===current).task).slice(0,800)
  else task=($('kind').value+' · '+task).slice(0,800)
  if(!revise&&$('broll').checked&&files.length<2)return alert('Для вставки потрібен додатковий файл.')
- const d={task,kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:($('burned').value==='absent'),consent:$('consent').checked,sizes:files.map(f=>f.size)}
+ const fx=$('fx').value
+ if(fx==='behind'&&!$('fxTitle').value.trim())return alert('Вкажіть текст ефекту в параметрах.')
+ let asset=''
+ if(!$('screenBox').hidden&&$('screenFile').files.length){
+  const file=$('screenFile').files[0]
+  if(file.size>5000000)return alert('Максимум 5 МБ')
+  const res=await fetch('/screen',{method:'POST',headers:{'X-Studio':'1'},body:file})
+  if(!res.ok)return alert(await res.json())
+  asset=await res.json()
+ }
+ const d={task,fx,asset,fxTitle:fx==='behind'?$('fxTitle').value:'',kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:(['auto','absent'].includes($('burned').value)),consent:$('consent').checked,sizes:files.map(f=>f.size)}
  for(let k of ['model','preferred','brand','shape'])d[k]=$(k).value
  $('consent').checked=$('vision').checked=false
  $('create').disabled=$('revise').disabled=true
@@ -166,6 +181,7 @@ $('create').onclick=()=>submit(false)
 $('revise').onclick=()=>submit(true)
 async function init(){
  profiles=await api('profiles')
+ $('effectDemo').hidden=!profiles.demo
  for(let name in profiles.brands)$('brand').add(new Option(name,name))
  $('brand').value=profiles.active
  $('model').value=phone?'gemma':localStorage.route||'gemma'

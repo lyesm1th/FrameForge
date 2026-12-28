@@ -128,7 +128,7 @@ def audit(folder,p,sources):
         geometry.append(dict(strokes=g.get('strokes'),source_ratio=ratio,fill=round(fill,3),subtitle_track=g['track']))
         if fill<.5:notes.append('Великі поля при вписуванні. Перевірте формат без обрізання.')
         if g['track']:notes.append('У джерелі є доріжка субтитрів. Це не підтверджує написи на зображенні.')
-    if p.get('burned')=='unknown':notes.append('Наявність написів не підтверджено. Нові титри вимкнені.')
+    if p.get('protected') and p['settings']['subs']:notes.append('Джерела з позначеними написами пропущено для титрів.')
     if v.get('sample_aspect_ratio','1:1')!='1:1':notes.append('Перевірте пропорції пікселів.')
     if p.get('steady'):notes.append('Стабілізація може змістити краї товару. Звірте з оригіналом.')
     if p.get('overlays'):notes.append('Вставка перекриває частину основного відео. Перевірте написи й товар.')

@@ -26,9 +26,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/5','text/plain')
+        if self.path=='/health':return self.reply(b'FrameForge/6','text/plain')
         if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
-        if self.path=='/profiles':return self.reply(profiles())
+        if self.path=='/profiles':return self.reply(dict(profiles(),demo=(ROOT/'tests'/'effects-v6'/'FrameForge-10.mp4').exists()))
         if self.path=='/connections':return self.reply(status())
         if re.fullmatch(r'/[a-f0-9]{32}/(outline\.txt|cover\.jpg|post\.txt|package\.zip)',self.path):
             p=DATA/self.path[1:]
@@ -39,9 +39,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(calendar(read(p) for p in DATA.glob('*/state.json')),'text/calendar; charset=utf-8')
         if self.path=='/history':
             return self.reply([read(p) for p in sorted(DATA.glob('*/state.json'),key=lambda p:p.stat().st_mtime,reverse=True)[:40]])
-        if re.fullmatch('/[a-f0-9]{32}/clip[.]mp4',self.path):
-            p=DATA/self.path[1:]
-            if p.exists() and read(p.parent/'state.json')['progress']==100:
+        demo=self.path=='/effects-demo.mp4'
+        if demo or re.fullmatch('/[a-f0-9]{32}/clip[.]mp4',self.path):
+            p=ROOT/'tests'/'effects-v6'/'FrameForge-10.mp4' if demo else DATA/self.path[1:]
+            if p.exists() and (demo or read(p.parent/'state.json')['progress']==100):
                 n=p.stat().st_size
                 m=re.fullmatch(r'bytes=(\d+)-(\d*)',self.headers.get('Range',''))
                 start,end=(int(m[1]),min(n-1,int(m[2] or n-1))) if m else (0,n-1)
@@ -64,6 +65,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
     def do_POST(self):
         if not self.valid() or self.headers.get('X-Studio')!='1':return self.send_error(403)
+        if self.path=='/screen' and not self.remote:
+            try:
+                import io
+                from PIL import Image,ImageOps
+                n=int(self.headers['Content-Length'])
+                if not 1<=n<=5000000:raise ValueError()
+                raw=self.rfile.read(n)
+                name=hashlib.sha256(raw).hexdigest()
+                with Image.open(io.BytesIO(raw),formats=['PNG','JPEG']) as im:
+                    if im.width*im.height>10000000 or min(im.size)<32:raise ValueError()
+                    clean=ImageOps.exif_transpose(im).convert('RGB')
+                    clean.thumbnail((1920,1920))
+                    clean.info.clear()
+                    clean.save(DATA/(name+'.screen.png'))
+                return self.reply(name)
+            except Exception:return self.reply('Потрібен PNG або JPG до 5 МБ та 10 Мп',code=400)
         if self.path!='/create':
             try:
                 n=int(self.headers['Content-Length'])

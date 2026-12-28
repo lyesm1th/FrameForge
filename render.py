@@ -25,7 +25,13 @@ def render(folder):
     from director import highlight
     wordstyle,emphasis=highlight(data.get('cues',[]),font,bgr,w,h,tick,style)
     if data['settings']['subs']:events.extend(emphasis)
-    events.extend(artwork(data.get('graphics',[]),w,h,tick,data.get('static',False)))
+    from effects import generate
+    try:fx=generate(folder,data,sources,DATA,w,h)
+    except (ValueError,subprocess.SubprocessError,OSError):
+        save(folder/'effect.json',dict(actual='none',reason='Ефект пропущено після помилки'))
+        fx=None
+    marks=[m for m in data.get('graphics',[]) if not fx or m['start']>=fx]
+    events.extend(artwork(marks,w,h,tick,data.get('static',False)))
     geometry=f'scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x10131c'
     if data.get('steady'):
         geometry=f'scale={w-64}:{h-64}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,deshake=rx=16:ry=16:edge=blank'
@@ -44,7 +50,7 @@ def render(folder):
         sound=f'[{i}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad' if src['audio'] else 'anullsrc=r=48000:cl=stereo'
         graph.append(f'{sound},atrim=duration={d},afade=in:d=0.01,afade=out:st={d-.01}:d=0.01[a{i}]')
         pairs+=f'[v{i}][a{i}]'
-        if text:
+        if text and f not in data.get('protected',[]):
             captions.append(f'{i+1}\n{stamp(elapsed)} --> {stamp(elapsed+d)}\n{text}\n\n')
         elapsed+=d
     clean='highpass=f=70,afftdn=nr=6:nf=-45,' if data.get('cleanup') else ''
@@ -60,7 +66,12 @@ def render(folder):
         blend='' if item['edit']=='L/J' else f',fade=t=in:d=0.15:alpha=1,fade=t=out:st={d-.15}:d=0.15:alpha=1'
         graph.append(f'[{index}:V:0]setpts=PTS-STARTPTS,{geometry},fps=30,format=yuva420p{blend},setpts=PTS+{at}/TB[cut{j}]')
         graph.append(f"[base{j}][cut{j}]overlay=eof_action=pass:repeatlast=0:enable='between(t,{at},{at+d})'[base{j+1}]")
-    graph.append(f'[base{len(overlays)}]null[v]')
+    extra=len(data['clips'])+len(overlays)
+    if fx:
+        inputs.extend([*safe,'-i','effect.mp4'])
+        graph.append(f'[{extra}:v]scale={w}:{h},setsar=1[art];[base{len(overlays)}][art]overlay=eof_action=pass:repeatlast=0[v]')
+        extra+=1
+    else:graph.append(f'[base{len(overlays)}]null[v]')
     if events:
         header=f"""[Script Info]
 ScriptType: v4.00+
@@ -79,7 +90,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     logo=style.get('logo','')
     if logo and style['accent'] and re.fullmatch('[a-f0-9]{64}',logo):
         inputs.extend(['-f','image2','-pattern_type','none','-i',DATA/(logo+'.png')])
-        graph.append(f'[{len(data["clips"])+len(overlays)}:v]scale=110:60:force_original_aspect_ratio=decrease[logo];[motion][logo]overlay=W-w-{int(.20*w)}:{int(.16*h)}[styled]')
+        graph.append(f'[{extra}:v]scale=110:60:force_original_aspect_ratio=decrease[logo];[motion][logo]overlay=W-w-{int(.20*w)}:{int(.16*h)}[styled]')
     else:graph.append('[motion]null[styled]')
     if emphasis:
         captions=[f"{i}\n{stamp(g[0][0])} --> {stamp(g[-1][1])}\n{' '.join(s for _,_,s in g)}\n\n" for i,g in enumerate(data['cues'],1)]

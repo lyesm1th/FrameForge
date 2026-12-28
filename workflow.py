@@ -38,6 +38,7 @@ def find_job(name):
     return DATA/name
 def enqueue(ids,d,parent=None):
     import secrets
+    d={**d,'subs':d.get('subs',True)}
     if not (1<=len(ids)<=6 and d['brand'] in defaults and d['seconds'] in (15,30,45,60) and d['shape'] in ('portrait','square','wide') and d['model'] in ('local','gemma','free') and type(d['subs'])==bool and 0<len(d['task'].strip())<=800):raise ValueError()
     opts={k:d[k] for k in ('brand','task','seconds','shape','model','subs')}
     opts.update(preferred=str(d.get('preferred','gemma3:1b'))[:40],consent=d.get('consent') is True and d['model']=='free',style=profiles()['brands'][d['brand']])
@@ -46,14 +47,22 @@ def enqueue(ids,d,parent=None):
     if opts['language'] not in ('uk','en','pl') or (opts['broll'] and len(ids)<2):raise ValueError()
     opts['vision']=d.get('vision') is True and opts['model']=='free'
     from director import purpose
+    from effects import NAMES
+    opts.update(fx=d.get('fx','auto'),fxTitle=d.get('fxTitle','').strip(),asset=d.get('asset',''))
+    if opts['fx'] not in (*NAMES,'auto','none') or not re.fullmatch(r"[\w .,'’%+!?:()–-]{0,18}",opts['fxTitle']):raise ValueError()
+    if opts['asset'] and (not re.fullmatch('[a-f0-9]{64}',opts['asset']) or not (DATA/(opts['asset']+'.screen.png')).is_file()):raise ValueError()
+    if parent and not opts['asset'] and opts['fx'] in ('saas','key'):
+        original=parent/'request.json'
+        if original.exists():opts['asset']=read(original)['opts'].get('asset','')
     opts['kind']=d.get('kind') or purpose(opts['task'])
     if opts['kind'] not in TYPES:raise ValueError()
-    opts['burned']=d.get('burned','absent' if opts['subs'] else 'unknown')
-    if opts['burned'] not in ('present','absent','unknown'):raise ValueError()
+    opts['burned']=d.get('burned','auto' if opts['subs'] else 'off')
+    if opts['burned'] not in ('auto','off','present','absent','unknown'):raise ValueError()
     # Remember only positive, explicit single-file declarations, not visual guesses.
-    known=any((DATA/(k+'.burned.json')).is_file() for k in ids)
-    if known and opts['burned']=='unknown':opts['burned']='present'
-    if opts['burned']!='absent':opts['subs']=False
+    primary=ids[:-1] if opts['broll'] else ids
+    opts['protected']=[i for i,k in enumerate(primary) if (DATA/(k+'.burned.json')).is_file()] if opts['burned'] in ('auto','unknown') else []
+    if len(opts['protected'])==len(primary):opts['burned']='present'
+    opts['subs']=opts['burned'] in ('auto','absent','unknown')
     version=1
     if parent:
         old=read(parent/'state.json')
@@ -64,7 +73,7 @@ def enqueue(ids,d,parent=None):
     folder=find_job(secrets.token_hex(16))
     folder.mkdir()
     save(folder/'request.json',dict(ids=ids,opts=opts))
-    save(folder/'state.json',dict(id=folder.name,task=opts['task'],brand=opts['brand'],kind=opts['kind'],burned=opts['burned'],parent=parent.name if parent else None,language=opts['language'],broll=opts['broll'],cleanup=opts['cleanup'],steady=opts['steady'],grade=opts['grade'],seconds=opts["seconds"],shape=opts["shape"],version=version,progress=0,message='У черзі',created=time.time()))
+    save(folder/'state.json',dict(id=folder.name,task=opts['task'],brand=opts['brand'],fx=opts['fx'],fxTitle=opts['fxTitle'],kind=opts['kind'],burned=opts['burned'],parent=parent.name if parent else None,language=opts['language'],broll=opts['broll'],cleanup=opts['cleanup'],steady=opts['steady'],grade=opts['grade'],seconds=opts["seconds"],shape=opts["shape"],version=version,progress=0,message='У черзі',created=time.time()))
     jobs.put(folder)
     return folder.name
 from visual import scenes,thumbnail
@@ -130,6 +139,7 @@ def worker():
                     if not (folder/'first_plan.json').exists():save(folder/'first_plan.json',data)
                     if attempt==0:
                         step(76,'Повтор зі статичним акцентом')
+                        data['fx']={'kind':'none'}
                         data.update(static=True,cleanup=False,grade=False,steady=False)
                         data['settings']['style'].update(effect='count',transition='straight',logo='')
                         data['mode']+=' · статичний акцент'
@@ -145,6 +155,13 @@ def worker():
             report=audit(folder,data,sources)
             state.update(review=report,layers=len(data['graphics']))
             state.update(inserts=len(data.get('overlays',[])),groups=len(data.get('cues',[])),goal=data['goal'])
+            if (folder/'effect.json').exists():
+                from effects import NAMES,EXTRA
+                detail=read(folder/'effect.json')
+                if data.get('fx',{}).get('kind')=='none':detail=dict(actual='none',reason='Спрощений повтор')
+                state['effect']=({**NAMES,**EXTRA})[detail['actual']]
+                state['effectNote']=detail.get('reason','')
+                state['layers']=sum(x['start']>=detail.get('duration',0) for x in data['graphics'])
             state['technical']='FFprobe + декодування OK'
             step(94,'Обкладинка та допис')
             package(folder,opts)

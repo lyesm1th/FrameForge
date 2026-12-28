@@ -44,12 +44,15 @@ main>*,.row>*,dialog,details{min-width:0;overflow-wrap:anywhere}select{max-width
 <details><summary id=summary></summary>
 <label>Тривалість до<select id=seconds><option>15</option><option>30</option><option selected>45</option><option>60</option></select></label>
 <label>Формат<select id=shape><option value=portrait>9:16</option><option value=square>1:1</option><option value=wide>16:9</option></select></label>
+<label>Ефект на початку<select id=fx><option value=auto>Автоматично</option><option value=none>Без ефекту</option><option value=key>Хромакей</option><option value=split>Спліт-скрін</option><option value=freeze>Стоп-кадр</option><option value=clones>Близнюки</option><option value=wall>Стіна кадрів</option><option value=orbit>Орбіта 2D</option><option value=zoom>Зум</option><option value=phone>Мокап смартфона</option><option value=behind>Текст за спиною</option><option value=saas>SaaS · скриншот</option></select></label>
+<a hidden id=effectDemo target="_blank" rel="noopener" href="/effects-demo.mp4" class=quiet>Переглянути 10 ефектів · 30 с</a><small id=fxNote></small><label hidden id=titleBox>Текст · до 18 символів<input id=fxTitle maxlength=18></label>
+<label hidden id=screenBox>Скриншот або фон · PNG/JPG<input id=screenFile type=file accept="image/png,image/jpeg"></label>
 <label>Мова запису<select id=language><option value=uk>Українська</option><option value=pl>Polski</option><option value=en>English</option></select></label>
 <label><input type=checkbox id=broll> Останній файл — вставки без звуку</label><small id=insertHint>Потрібно два файли або більше. Вставка перекриє також вбудовані написи основного кадру.</small>
 <label><input type=checkbox id=cleanup> Послабити рівномірний шум голосового запису</label>
 <label><input type=checkbox id=steady> Легке тремтіння · стабілізувати з полями</label>
 <label><input type=checkbox id=grade> М’яко вирівняти яскравість</label>
-<label>Написи в кадрі<select id=burned><option value=unknown>Не перевірено · не додавати</option><option value=present>Уже є · залишити</option><option value=absent>Немає · додати титри</option></select></label><small>Перевірте наявність самостійно. Без ШІ працює шаблон за ключовими словами.</small></details>
+<label>Субтитри<select id=burned><option value=auto>Автоматично з мовлення</option><option value=present>Уже в кадрі · не дублювати</option><option value=off>Вимкнути</option><option value=absent>Додати до всіх джерел</option></select></label><small>Для готових роликів позначте наявні написи. Без ШІ працює шаблон за ключовими словами.</small></details>
 <label hidden id=cloud><input type=checkbox id=consent> Дозволяю передати текст завдання та частину розшифровки в OpenRouter і провайдеру для одного монтажу. Без згоди працює локально.</label>
 <label hidden id=frameOption><input id=vision type=checkbox> Окремо дозволяю передати один автоматично вибраний кадр першого відео (до 384 px) через OpenRouter до Particle AI для аналізу предметів. Тільки для матеріалу, дозволеного до передачі.</label>
 <button id=create>Створити ролик →</button><p role=status id=msg></p><button class=quiet id=retry hidden>Повторити локально</button><progress hidden max=100 id=bar></progress></section>

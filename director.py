@@ -103,11 +103,14 @@ def layers(clips,sources,opts,unit):
                                edit='L/J' if center in boundaries else 'cutaway'))
     return layers
 
-def frames_for_captions(clips,sources):
+def frames_for_captions(clips,sources,protected=()):
     """Short caption groups and exact per-word emphasis intervals."""
     cues=[]
     cursor=0
     for f,a,b,t in clips:
+        if f in protected:
+            cursor+=b-a
+            continue
         words=[(max(a,x),min(b,y),s) for x,y,s in sources[f].get('words',[]) if a<=(x+y)/2<b and x<y]
         if t and not words:return []
         line=[]

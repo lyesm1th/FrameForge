@@ -93,7 +93,7 @@ def pipeline(tmp):
     cache=tmp/(key+'.small.uk.words.json')
     engine.save(cache,dict(segments=[[0,2,'Тест кадру'],[3,5,'Фінал']],words=[]))
     initial=cache.stat().st_mtime_ns
-    d=dict(task='Тест',brand=next(iter(workflow.defaults)),model='local',shape='portrait',seconds=15,subs=True,sizes=[len(media)])
+    d=dict(task='Тест',brand=next(iter(workflow.defaults)),model='local',shape='portrait',seconds=15,sizes=[len(media)])
     def wait(k):
         workflow.jobs.join()
         row=next(r for r in api('/history') if r['id']==k)
@@ -126,6 +126,22 @@ def pipeline(tmp):
     delta=np.abs(pixels(folder)-pixels(tmp/rev))
     assert (delta[900:]>40).sum()>100
     print('Pipeline OK',round(first,2),round(time.monotonic()-t,2),'seconds, shots/silent/duplicates',state['shots'],state['silent'],state['repeats'],'audio RMS',round(np.std(audio)),'caption pixels',int((delta[900:]>40).sum()))
+    # Ordinary non-key material must not be treated as a reliable person mask.
+    for selected,expected in [('behind','side'),('clones','split')]:
+        job=api('/create',dict(d,fx=selected,kind='Порада',fxTitle='Тест'),media)
+        record=wait(job)
+        assert engine.read(tmp/job/'effect.json')['actual']==expected and record['groups']==0
+    from PIL import Image
+    from io import BytesIO
+    data=BytesIO()
+    Image.new('RGB',(160,128),'#823caa').save(data,'PNG')
+    upload=http.client.HTTPConnection('127.0.0.1',server.server_port,timeout=5)
+    upload.request('POST','/screen',data.getvalue(),{'X-Studio':'1'})
+    screen=json.loads(upload.getresponse().read())
+    assert (tmp/(screen+'.screen.png')).exists()
+    record=wait(api('/create',dict(d,asset=screen,fx='saas'),media))
+    assert record['effect']=='SaaS · скриншот' and not record['effectNote']
+    print('Safe fallbacks and uploaded screenshot OK')
     server.shutdown()
     server.server_close()
 
