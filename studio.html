@@ -1,0 +1,49 @@
+<!doctype html><html lang=uk><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>FrameForge Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:4vh 5%;max-width:1140px;background:radial-gradient(ellipse at 80% 25%,#1c2d31,transparent 52%),#101115;color:#f3f5f8;font:16px/1.5 "Segoe UI",sans-serif;min-height:100vh}
+header,summary,button,a{cursor:pointer}header{display:flex;align-items:center;gap:12px;font-size:19px;cursor:auto}b{color:#92efd2}small,summary,label,p{color:#adb5c0;font-size:14px}header small{margin-left:auto}main{display:grid;grid-template-columns:1.4fr 1fr;gap:6%;margin:6vh 0}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.045em;margin:0 0 20px}
+input,textarea,select,button,a,.drop{font:inherit;border:1px solid #393e46;background:#1c1f26;color:inherit;border-radius:13px;padding:13px;width:100%;display:block;text-decoration:none}
+.drop{text-align:center;padding:25px 12px;border:dashed 1px #657877;background:#93e9da08;cursor:pointer;overflow-wrap:anywhere;color:#96eed5}textarea{resize:vertical;margin:8px 0 16px;min-height:100px}label{display:block;margin-top:14px}input[type=checkbox]{display:inline;width:auto;accent-color:#92efd2}button,a{text-align:center;background:#99f0d3;color:#10231f;font-weight:650;margin-top:18px;border:none}button:hover,a:hover{filter:brightness(1.09)}button:disabled{opacity:.55}aside{align-self:center;text-align:center;min-width:0}.screen{border-radius:24px;overflow:hidden;border:1px solid #ffffff20;background:linear-gradient(150deg,#26383c,#14171df0 68%);height:clamp(350px,55vh,580px);display:grid;place-items:center}video{width:100%;height:100%;min-height:0;object-fit:contain;grid-area:1/1}.screen div{grid-area:1/1;color:#9bb6b2}progress{width:100%;accent-color:#99f0d3;height:6px}details{padding:8px 0}#list button{background:#20232b;color:#eee;font-weight:400;text-align:left;overflow-wrap:anywhere;margin-top:8px}#list small{display:block}[hidden]{display:none!important}summary:hover{color:white}
+@media(max-width:690px){main{display:block;margin:25px 0}.screen{height:52vh}aside{margin-top:20px}header small{font-size:12px}header{font-size:16px}aside:has(video[hidden]) .screen{display:none}}
+nav,.row{display:flex;gap:10px;align-items:center}nav{margin-left:auto}nav button,.quiet{background:#242931;color:#d9e4e8;margin:0;padding:10px;font-size:14px}dialog{background:#15191f;color:white;border:1px solid #35464a;border-radius:22px;width:min(480px,94vw);padding:24px}dialog::backdrop{background:#080910c9;backdrop-filter:blur(5px)}.row>*{flex:1;min-width:0}select,input{margin-top:4px}input[type=color]{height:44px;padding:5px}#review{text-align:left}#review a{font-size:14px;padding:10px;margin-top:8px}#review textarea{min-height:72px}summary{padding:6px 0}button:focus-visible,input:focus,textarea:focus,select:focus{outline:2px solid #99f0d3}.screen{grid-template-rows:minmax(0,1fr)}#post{white-space:pre-line;overflow-wrap:anywhere}header{flex-wrap:wrap}@media(max-width:570px){nav{width:100%}nav button{flex:1}main{margin-top:16px}aside{margin-top:10px}.row{gap:6px}select{padding:9px}}
+</style>
+<header><svg width="32" height="32" viewBox="0 0 32 32"><path fill="#99f0d3" d="M2 2H31L26 9H9V30H2ZM13 13H24L19 20H13Z"/></svg><strong>FrameForge Studio</strong><small> <b>●</b> На ноутбуці</small><nav><button id="styles">Стиль</button><button id="connect">Підключення</button></nav></header>
+<dialog id="settings"><form method="dialog"><button class="quiet">Закрити ×</button></form><h2>Підключення</h2>
+<p id="providers"></p><label>Пріоритет відбору<select id="model"><option value="gemma">Ollama → шаблон</option><option value="local">Лише шаблон</option><option value="free">OpenRouter → Ollama → шаблон</option></select></label>
+<label>Перша локальна модель<select id="preferred"></select></label>
+<p>OpenRouter · лише openrouter/free · перевірка ціни перед запитом. Квоти спільні для облікового запису. Після помилки пауза на годину.</p>
+<input id="secret" type="password" autocomplete="off" placeholder="Ввести або замінити ключ">
+<div class="row"><button id="store">Зберегти</button><button id="test">Тест API</button></div>
+<button class="quiet" id="forget">Видалити ключ</button><p id="connectionMsg"></p>
+<small>Ключ захищено Windows DPAPI. Кадри та звук залишаються на ноутбуці.</small>
+<button class="quiet" id="stop">Зупинити студію</button></dialog>
+<dialog id="styleBox"><form method="dialog"><button class="quiet">Закрити ×</button></form><h2 id="brandTitle"></h2><small>Стартовий профіль · звірте з брендбуком</small>
+<div class="row"><label>Колір<input type="color" id="color"></label><label>Шрифт титрів<select id="font"><option>Arial</option><option>Calibri</option><option>Verdana</option></select></label></div>
+<label>Темп<select id="pace"><option value="normal">Розмірений</option><option value="fast">Динамічний</option><option value="slow">Спокійний</option></select></label>
+<label><input type="checkbox" id="accent"> Кольоровий акцент</label>
+<label>Анімація акценту<select id="effect"><option value="bar">Лінія</option><option value="count">Номер фрагмента</option><option value="arrow">Стрілка</option><option value="pop">Знак оклику</option></select></label>
+<label>Дозволений логотип PNG · до 500 КБ<input id="logo" type="file" accept="image/png"></label><label><input type="checkbox" id="remove"> Прибрати логотип</label>
+<label>Початок допису<input id="tone" maxlength="200"></label><label>Заклик до дії<input id="cta" maxlength="200"></label>
+<p>Збережеться також поточний формат. Кадр повністю вміщується без обрізання. Нові титри за замовчуванням вимкнені.</p>
+<button id="apply">Зробити основним стилем</button></dialog>
+<main><section><h1>Новий ролик</h1>
+<div class=row><select id=brand aria-label="Бренд"></select><select id=kind aria-label="Задача"><option>Огляд</option><option>Демонстрація</option><option>Порада</option><option>Відгук</option></select></div>
+<label class=drop><input type=file multiple accept=".mp4,.mov" id=files hidden><span id=names>＋ Додати відео</span><br><small>MP4 або MOV · до 6 файлів · разом до 1 ГіБ</small></label>
+<label>Що показати в ролику?<textarea id=task maxlength=800 placeholder="Наприклад, виділи переваги сервісу після продажу"></textarea></label>
+<details><summary id=summary></summary>
+<label>Тривалість до<select id=seconds><option>15</option><option>30</option><option selected>45</option><option>60</option></select></label>
+<label>Формат<select id=shape><option value=portrait>9:16</option><option value=square>1:1</option><option value=wide>16:9</option></select></label>
+<label><input type=checkbox id=subs> Підтверджую, що титрів немає. Додати українські</label><small>Перевірте наявність самостійно. Без ШІ працює шаблон за ключовими словами.</small></details>
+<label hidden id=cloud><input type=checkbox id=consent> Дозволяю передати текст завдання та частину розшифровки в OpenRouter і провайдеру для одного монтажу. Без згоди працює локально.</label>
+<button id=create>Створити ролик →</button><p role=status id=msg></p><progress hidden max=100 id=bar></progress></section>
+<aside><div class=screen><div id=empty><svg width=76 height=76 viewBox="0 0 76 76"><circle cx="38" cy="38" r="36" fill="none" stroke="#819896"/><path d="M32 26L50 38L32 50Z" fill="#99f0d3"/></svg><br>Перегляд ролика</div><video controls playsinline hidden></video></div><a hidden download="FrameForge.mp4" id=save>Завантажити MP4 ↓</a><section id=review hidden><a hidden id=bundle download="FrameForge.zip">Пакет · відео, обкладинка й допис</a>
+<details id=copy><summary>Чернетка допису</summary><p id=post></p></details>
+<button id=approve>Підходить ✓</button>
+<textarea id=edit placeholder="Що змінити? Наприклад, акцент на сервісі"></textarea>
+<button class=quiet id=revise>Створити нову версію</button>
+<details id=calendar hidden><summary>План і результати</summary>
+<label>Заплановано вручну<input type=datetime-local id=date></label><button id=schedule>Зберегти дату без публікації</button>
+<div class=row><label>Перегляди<input type=number id=views min=0></label><label>Вподобання<input type=number id=likes min=0></label></div><button id=metrics>Записати показники</button></details>
+</section></aside></main>
+<details><summary>Історія монтажу</summary><div id=list></div></details>
+<script src="/app.js"></script></html>
