@@ -94,7 +94,7 @@ def audit(folder,p,sources):
     # V4/V5 use 100 ms fades only at start and end.
     black[:3]=False
     black[-3:]=False
-    dark=intervals(black,30,1)
+    dark=intervals(black,30,6)  # Ignore isolated single-frame black transitions; report >=0.2 s.
     still=intervals(np.abs(np.diff(frames,axis=0)).mean(axis=(1,2))<.45,30,54)
     if dark:notes.append(f'Чорний екран від {dark[0][0]} с. Перевірте джерело.')
     if still:notes.append(f'Майже нерухомо від {still[0][0]} с. Перевірте, чи це задумано.')

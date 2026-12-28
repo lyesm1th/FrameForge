@@ -83,7 +83,9 @@ def plan(folder,sources,opts):
         if opts.get('broll') and i==len(sources)-1:continue
         pieces=phrases(s) or inserts(s,unit)
         rows.extend([i,a,b,t] for a,b,t in pieces if b-a>.25)
-    scores,mode=rank(rows,opts)
+    from autopilot import choose_plan,auto_broll,story
+    analysis=read(folder/'material-analysis.json') if (folder/'material-analysis.json').exists() else None
+    scores,mode,ranked,actions=choose_plan(rows,opts,analysis)
     for i,(f,a,b,t) in enumerate(rows):
         visual=sources[f]['visual']
         q=visual['quality'][int(2*a):int(2*b)]
@@ -95,14 +97,18 @@ def plan(folder,sources,opts):
         scores[i]+=.2*any(abs(a-c)<.5 for c in visual['cuts'])
         scores[i]-=.08*abs(unit-(b-a))
     selected=direct(rows,scores,sources,opts,unit)
-    overlays=layers(selected,sources,opts,unit)
+    overlays=auto_broll(selected,sources,opts,unit,layers(selected,sources,opts,unit))
     from speech import readable
     cues=readable(frames_for_captions(selected,sources,opts.get('protected',[]))) if opts['subs'] else []
     data=dict(clips=selected,mode=mode,goal=goal,profile=profile,beat=unit,burned=opts.get('burned','unknown'),protected=opts.get('protected',[]),schema=5,overlays=overlays,cues=cues,
               cleanup=opts.get('cleanup',False),steady=opts.get('steady',False),grade=opts.get('grade',False),
               language=opts.get('language','uk'),settings={k:opts[k] for k in ('task','seconds','shape','subs','model','style','brand')})
     from effects import prepare
-    data['fx']=prepare(opts,sources,selected)
+    data['fx']=prepare(opts,sources,selected) if opts.get('fx')!='auto' else {'kind':'none'}
+    data['auto_story']=story(selected,rows,scores,ranked,actions,sources,opts,overlays)
+    data['autonomous']=opts.get('fx')=='auto'
+    data['material']=analysis or {'sources':[],'reference':None}
+    data['selected_sources']=sorted({c[0] for c in selected}|{x['source'] for x in overlays})
     data['settings']['style']={**EXTRA,**opts['style']}
     data['graphics']=graphics(data)
     from quality import validate

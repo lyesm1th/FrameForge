@@ -30,7 +30,7 @@ def configure(value):
     tmp.replace(vault)
 
 def call(path,body=None,cloud=False,auth=False):
-    conn=http.client.HTTPSConnection('openrouter.ai',timeout=12) if cloud else http.client.HTTPConnection('127.0.0.1',11434,timeout=40 if body else 2)
+    conn=http.client.HTTPSConnection('openrouter.ai',timeout=12) if cloud else http.client.HTTPConnection('127.0.0.1',11434,timeout=75 if body else 2)
     headers={'Content-Type':'application/json'}
     if auth and cloud:headers['Authorization']='Bearer '+protect(vault.read_bytes(),True).decode()
     try:

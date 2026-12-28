@@ -69,6 +69,11 @@ def enqueue(ids,d,parent=None):
                 steady=d.get('steady') is True,cleanup=d.get('cleanup') is True,grade=d.get('grade') is True)
     if opts['language'] not in ('uk','en','pl') or (opts['broll'] and len(ids)<2):raise ValueError()
     opts['vision']=d.get('vision') is True and opts['model']=='free'
+    opts['visionLocal']=d.get('visionLocal',True) is True
+    opts['refAsset']=str(d.get('refAsset',''))
+    if opts['refAsset'] and (not re.fullmatch('[a-f0-9]{64}',opts['refAsset']) or not (DATA/(opts['refAsset']+'.screen.png')).is_file()):raise ValueError()
+    if parent and not opts['refAsset']:
+        opts['refAsset']=read(parent/'request.json')['opts'].get('refAsset','')
     from director import purpose
     from effects import NAMES
     opts.update(fx=d.get('fx','auto'),fxTitle=d.get('fxTitle','').strip(),asset=d.get('asset',''))
@@ -148,10 +153,23 @@ def worker():
                         state['vision']='AI · '+', '.join(tags['objects'])
                     else:state['vision']='Vision недоступне · локально'
                 save(folder/'sources.json',sources)
-                step(60,'Редактор відбирає фрагменти')
+                from autopilot import analyze as analyze_material
+                assess=analyze_material(folder,sources,opts,step)
+                ref=assess.get('reference')
+                if ref:
+                    # Use a readable reference accent only for this job, never alter the saved brand profile.
+                    for c in ref['palette']:
+                        rgb=[int(c[k:k+2],16) for k in (1,3,5)]
+                        if max(rgb)-min(rgb)>=35 and sum(rgb)/3>=135:
+                            opts['style']={**opts['style'],'color':c};ref['accent_applied']=c;break
+                    save(folder/'material-analysis.json',assess)
+                state['vision']=' · '.join(sorted(set(x['vision'] for x in assess['sources'])))
+                step(60,'Режисер створює сценарій')
                 data=plan(folder,sources,opts)
             validate(data,sources)
             state['fragments']=len(data['clips'])
+            state['usedSources']=len(data.get('selected_sources',[]))
+            state['inputSources']=len(sources)
             step(72,'Монтаж · '+data['mode'])
             for attempt in range(3):
                 try:
@@ -163,6 +181,7 @@ def worker():
                     if attempt==0:
                         step(76,'Повтор зі статичним акцентом')
                         data['fx']={'kind':'none'}
+                        for scene in data.get('auto_story',[]):scene['effect']='none'
                         data.update(static=True,cleanup=False,grade=False,steady=False)
                         data['settings']['style'].update(effect='count',transition='straight',logo='')
                         data['mode']+=' · статичний акцент'
@@ -176,6 +195,21 @@ def worker():
                     save(folder/'plan.json',data)
             step(87,'Перевірка звуку, кадрів і титрів')
             report=audit(folder,data,sources)
+            if report.get('black') and not data.get('notes') and any(x.get('effect')!='none' for x in data.get('auto_story',[])):
+                # One technical retry only; preserve the first render and do not drop subtitles/voice.
+                first=folder/'clip-initial.mp4'
+                shutil.copy2(folder/'clip.mp4',first)
+                old_plan=read(folder/'plan.json');old_qa=read(folder/'qa.json');old_report=report
+                try:
+                    step(88,'Повтор без графічних акцентів')
+                    for scene in data['auto_story']:scene['effect']='none'
+                    data['graphics']=graphics(data)
+                    save(folder/'plan.json',data)
+                    seconds=render(folder);report=audit(folder,data,sources)
+                    if len(report.get('black',[]))>=len(old_report.get('black',[])):raise ValueError('no QA improvement')
+                except Exception:
+                    shutil.copy2(first,folder/'clip.mp4');data=old_plan;report=old_report
+                    save(folder/'plan.json',data);save(folder/'qa.json',old_qa);save(folder/'review.json',report)
             state.update(review=report,layers=len(data['graphics']))
             state.update(inserts=len(data.get('overlays',[])),groups=len(data.get('cues',[])),goal=data['goal'])
             if (folder/'effect.json').exists():

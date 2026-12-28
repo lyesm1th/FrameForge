@@ -29,8 +29,9 @@ def parse(text,start,end,total):
 
 def timeline(plan):
     total=sum(b-a for _,a,b,_ in plan['clips'])
-    notes=plan.get('notes',[])
-    if len(notes)>12:raise ValueError('До 12 точкових правок на версію.')
+    from autopilot import auto_notes
+    notes=auto_notes(plan)+plan.get('notes',[])
+    if len(plan.get('notes',[]))>12 or len(notes)>60:raise ValueError('До 12 точкових правок на версію.')
     for row in notes:
         if row!=parse(row['text'],row['start'],row['end'],total):raise ValueError(HINT)
     # Last overlapping instruction wins only for the affected layer.

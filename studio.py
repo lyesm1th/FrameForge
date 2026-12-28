@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/7','text/plain')
+        if self.path=='/health':return self.reply(b'FrameForge/8','text/plain')
         if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
         if self.path=='/profiles':return self.reply(dict(profiles(),demo=not self.remote and (ROOT/'tests'/'v7'/'compare.mp4').exists()))
         if self.path=='/connections':return self.reply(status())
@@ -41,7 +41,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply([read(p) for p in sorted(DATA.glob('*/state.json'),key=lambda p:p.stat().st_mtime,reverse=True)[:40]])
         previews={'/effects-demo.mp4':'effects-v6/FrameForge-10.mp4',
                   '/compare-v7.mp4':'v7/compare.mp4',
-                  '/real-demo.mp4':'real-effects-demo/FrameForge_Real_75s.mp4'}
+                  '/real-demo.mp4':'real-effects-demo/FrameForge_Real_75s.mp4',
+                  '/autopilot-demo.mp4':'v8-pilot/FrameForge-Auto.mp4',
+                  '/autopilot-effects.mp4':'v8-effects-pilot/FrameForge-Effects.mp4'}
         demo=not self.remote and self.path in previews
         if demo or re.fullmatch('/[a-f0-9]{32}/clip[.]mp4',self.path):
             p=ROOT/'tests'/previews[self.path] if demo else DATA/self.path[1:]

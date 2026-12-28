@@ -70,7 +70,10 @@ def direct(rows,scores,sources,opts,unit):
         chosen.append(rows[i])
         seen.add(key)
         remaining-=b-a
-    return sorted(chosen) if goal=='Демонстрація' else chosen[:1]+sorted(chosen[1:])
+    if goal=='Демонстрація':return sorted(chosen)
+    # Preserve the order of adjacent speech within each source: an answer never precedes its own question.
+    source_order=list(dict.fromkeys(row[0] for row in chosen))
+    return [row for f in source_order for row in sorted((r for r in chosen if r[0]==f),key=lambda r:r[1])]
 
 def layers(clips,sources,opts,unit):
     total=sum(b-a for _,a,b,_ in clips)

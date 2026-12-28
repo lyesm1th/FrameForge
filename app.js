@@ -30,6 +30,7 @@ function settings(){
  const fx=$('fx').value
  $('titleBox').hidden=fx!=='behind'
  $('screenBox').hidden=phone||!['saas','key'].includes(fx)
+ $('referenceFile').disabled=phone
  $('fxNote').textContent=({clones:'Експертне відео на рівному зеленому фоні. Інакше спліт.',key:'Яскравий зелений фон без зелених деталей у кадрі.',behind:'За відсутності зеленого фону текст буде окремо.',orbit:'2D. На звичайному фоні без перекриття.',split:'Один файл — порівняння зі стоп-кадром. Два — різні відео.',saas:'Без скриншота використовується кадр відео.',auto:'Студія може залишити оригінальний кадр.'})[fx]||''
  $('cloud').hidden=$('model').value!=='free'
  $('frameOption').hidden=$('cloud').hidden||phone
@@ -126,7 +127,7 @@ function show(item){
  if(item.technical){
   const q=item.review
   $('findings').textContent=q?['Гучність '+(q.lufs??'—')+' LUFS · пік '+(q.true_peak??'—')+' dBTP','Акцентів '+item.layers+' · '+(item.resumed?'відновлено з плану':'монтаж завершено'),({auto:'Автотитри з мовлення',off:'Титри вимкнені',present:'Вбудовані написи позначені користувачем',absent:'Титри для всіх файлів',unknown:'Статус написів не визначено'})[q.caption_source],...q.warnings,'Перевірте товар, написи, числа й голос перед схваленням.'].join('\n'):''
-  $('stats').textContent=(item.effect?[item.effect,item.effectNote].filter(Boolean).join(' · ')+' · ':'')+(item.goal?item.goal+' · вставок '+item.inserts+' · груп титрів '+item.groups+' · ':'')+'Сцен '+item.shots+' · без розпізнаної мови '+item.silent+' · схожих '+item.repeats+' · у монтажі '+item.fragments+' фрагм. · '+item.vision+' · '+item.technical
+  $('stats').textContent=(item.usedSources!=null?'Використано '+item.usedSources+' з '+item.inputSources+' джерел · ':'')+(item.effect?[item.effect,item.effectNote].filter(Boolean).join(' · ')+' · ':'')+(item.goal?item.goal+' · вставок '+item.inserts+' · груп титрів '+item.groups+' · ':'')+'Сцен '+item.shots+' · без розпізнаної мови '+item.silent+' · схожих '+item.repeats+' · у монтажі '+item.fragments+' фрагм. · '+item.vision+' · '+item.technical
   fetch(root+'outline.txt').then(r=>r.text()).then(t=>{if(current===item.id)$('scriptText').textContent=t})
  }
  $('approve').disabled=!!item.approved
@@ -165,7 +166,14 @@ async function submit(revise){
  if(!revise&&$('broll').checked&&files.length<2)return alert('Для вставки потрібен додатковий файл.')
  const fx=$('fx').value
  if(fx==='behind'&&!$('fxTitle').value.trim())return alert('Вкажіть текст ефекту в параметрах.')
- let asset=''
+ let asset='',refAsset=''
+ if(!phone&&$('referenceFile').files.length){
+  const image=$('referenceFile').files[0]
+  if(image.size>5000000)return alert('Референс: максимум 5 МБ')
+  const res=await fetch('/screen',{method:'POST',headers:{'X-Studio':'1'},body:image})
+  if(!res.ok)return alert(await res.json())
+  refAsset=await res.json()
+ }
  if(!$('screenBox').hidden&&$('screenFile').files.length){
   const file=$('screenFile').files[0]
   if(file.size>5000000)return alert('Максимум 5 МБ')
@@ -173,7 +181,7 @@ async function submit(revise){
   if(!res.ok)return alert(await res.json())
   asset=await res.json()
  }
- const d={task,fx,asset,fxTitle:fx==='behind'?$('fxTitle').value:'',kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:(['auto','absent'].includes($('burned').value)),consent:$('consent').checked,sizes:files.map(f=>f.size)}
+ const d={task,fx,asset,refAsset,visionLocal:$('visionLocal').checked,fxTitle:fx==='behind'?$('fxTitle').value:'',kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:(['auto','absent'].includes($('burned').value)),consent:$('consent').checked,sizes:files.map(f=>f.size)}
  for(let k of ['model','preferred','brand','shape'])d[k]=$(k).value
  $('consent').checked=$('vision').checked=false
  $('create').disabled=$('revise').disabled=true

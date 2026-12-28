@@ -26,4 +26,14 @@ def outline(plan):
     for mark in plan.get('graphics',[]):lines.append(f"Графіка {mark['start']:.1f}–{mark['end']:.1f} с · {mark['kind']}")
     for item in plan.get('overlays',[]):
         lines.append(f"Вставка {item['at']:.1f} с · {item['duration']:.1f} с · {item['edit']} · голос основного запису")
+    if 'material' in plan:
+        lines.append('\nАНАЛІЗ ДЖЕРЕЛ · візуальні описи не є заводськими характеристиками')
+        used=set(plan.get('selected_sources',[]))
+        for s in plan['material'].get('sources',[]):
+            lines.append(f"Файл {s['source']+1} · {s['duration']} с · {s['scenes']} сцен · якість {s['mean_quality']} · {'використано' if s['source'] in used else 'не відібрано у фінальний хронометраж'} · {s['vision']}")
+            if s['description']:lines.append(s['description'])
+        ref=plan['material'].get('reference')
+        if ref:lines.append(f"Стиль-референс · {ref['layout']} · {', '.join(ref['palette'])} · {ref['method']} · акцент {ref.get('accent_applied','профіль бренду')} · не включений у відео")
+        for s in plan.get('auto_story',[]):
+            lines.append(f"{s['start']:.1f}–{s['end']:.1f} с · файл {s['source']+1} · {s['role']} · {s['transition']} · ефект {s['effect']} · {s['reason']}")
     return '\n'.join(lines)

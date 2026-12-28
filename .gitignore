@@ -42,3 +42,6 @@
 
 !/directions.py
 !/V7.md
+!/autopilot.py
+!/V8.md
+!/autopilot_checks.py
