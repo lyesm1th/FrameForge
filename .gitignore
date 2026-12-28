@@ -50,6 +50,11 @@
 !/beat_checks.py
 !/V10.md
 !/V11.md
+!/V12.md
+!/wan_free.py
+!/wan_checks.py
+!/nodeboard.js
+!/nodeboard.css
 !/montage_map.py
 !/map_checks.py
 !/V9.md

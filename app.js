@@ -39,7 +39,7 @@ function settings(){
  $('insertHint').textContent=($('broll').checked&&last?'Вставка · '+last.name:'Потрібно два файли або більше.')+' Вставка перекриє також вбудовані написи основного кадру.'
  $('names').textContent=sceneCards.map(x=>x.file.name).join(' · ')||'＋ Додати відео'
 }
-function drawMap(){
+function drawMap(){if(window.drawNodeMap){window.drawNodeMap();return}
  const board=$('mapBoard');board.replaceChildren();$('montageMap').hidden=!sceneCards.length
  const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e}
  sceneCards.forEach((s,i)=>{
@@ -58,7 +58,7 @@ function drawMap(){
  })
 }
 $('mapMode').onchange=()=>{if($('mapMode').value==='manual')$('broll').checked=false;settings()}
-$('files').addEventListener('change',()=>{for(const s of sceneCards)URL.revokeObjectURL(s.url);sceneCards=Array.from($('files').files).map(file=>({file,url:URL.createObjectURL(file),prompt:'',effect:'auto',transition:'auto',anchor:null}));drawMap();$('screenFile').value='';$('burned').value='auto';$('broll').checked=false;$('consent').checked=$('vision').checked=false})
+$('files').addEventListener('change',()=>{const incoming=Array.from($('files').files);const valid=incoming.filter(f=>!sceneCards.some(s=>s.file.name===f.name&&s.file.size===f.size&&s.file.lastModified===f.lastModified));if(sceneCards.length+valid.length>6){alert('До 6 файлів у монтажі.');$('files').value='';return}sceneCards.push(...valid.map(file=>({file,url:URL.createObjectURL(file),prompt:'',effect:'auto',transition:'auto',anchor:null})));$('files').value='';drawMap();$('screenFile').value='';$('burned').value='auto';$('broll').checked=false;$('consent').checked=$('vision').checked=false})
 document.onchange=settings
 function profile(){
  const brand=$('brand').value,s=profiles.brands[brand]
@@ -108,7 +108,7 @@ $('retry').onclick=async()=>{
 }
 function show(item){
  const changed=current!==item.id
- if(changed&&item.kind&&!$('files').files.length&&!$('task').value.trim()){
+ if(changed&&item.kind&&!sceneCards.length&&!$('task').value.trim()){
   $('fx').value=item.fx||'auto';$('fxTitle').value=item.fxTitle||''
   $('kind').value=item.kind
   $('brand').value=item.brand

@@ -26,8 +26,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid(): return self.send_error(403)
         if self.path=='/': return self.reply((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
-        if self.path=='/health':return self.reply(b'FrameForge/11','text/plain')
-        if self.path=='/app.js':return self.reply((ROOT/'app.js').read_bytes(),'text/javascript; charset=utf-8')
+        if self.path=='/health':return self.reply(b'FrameForge/12','text/plain')
+        if self.path in ('/app.js','/nodeboard.js'):return self.reply((ROOT/self.path[1:]).read_bytes(),'text/javascript; charset=utf-8')
+        if self.path=='/nodeboard.css':return self.reply((ROOT/'nodeboard.css').read_bytes(),'text/css; charset=utf-8')
         if self.path=='/profiles':return self.reply(dict(profiles(),demo=not self.remote and (ROOT/'tests'/'v7'/'compare.mp4').exists()))
         if self.path=='/connections':return self.reply(status())
         if re.fullmatch(r'/[a-f0-9]{32}/story\.json',self.path):
@@ -95,6 +96,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
     def do_POST(self):
         if not self.valid() or self.headers.get('X-Studio')!='1':return self.send_error(403)
+        if self.path=='/generate-video' and not self.remote:
+            try:
+                h=int(self.headers['X-Size']);n=int(self.headers['Content-Length'])
+                if not (0<h<=8192 and h<n<=h+5_000_000):raise ValueError('input size')
+                d=json.loads(self.rfile.read(h))
+                if d.get('consent') is not True:raise ValueError('consent')
+                raw=self.rfile.read(n-h)
+                if len(raw)!=n-h:raise ValueError('incomplete image')
+                from wan_free import generate
+                return self.reply(generate(raw,d['prompt'],d['seconds']),'video/mp4')
+            except Exception:
+                return self.reply('Wan: безкоштовна квота, черга або помилка генерації. Платний маршрут не використано.',code=400)
         if self.path=='/soundtrack':
             try:
                 from beat_sync import upload
