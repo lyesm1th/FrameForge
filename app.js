@@ -178,7 +178,8 @@ for(const action of ['approve','schedule','metrics'])$(action).onclick=async()=>
 }
 async function submit(revise){
  const files=revise?[]:sceneCards.map(x=>x.file)
- let task=revise?$('edit').value.trim():$('task').value.trim()
+ if(!revise&&window.nodeGraphReady&&!window.nodeGraphReady())return;
+ let task=revise?$('edit').value.trim():$('task').value.trim()||'Змонтуй надані матеріали в цілісний ролик; збережи геометрію виробу і вибери найкращі сцени.'
  if(!task||(!revise&&!files.length)||files.length>6||files.reduce((a,b)=>a+b.size,0)>1073741824)return alert('Додайте відео в межах ліміту та опишіть завдання.')
  if(revise&&($('vision').checked||$('consent').checked)&&!confirm('Застосувати вибрані дозволи передачі саме до попередньої версії та її матеріалів?'))return
  if(revise)task=('Правка — '+task+' · '+rows.find(x=>x.id===current).task).slice(0,800)
@@ -189,7 +190,7 @@ async function submit(revise){
  if(fx==='behind'&&!$('fxTitle').value.trim())return alert('Вкажіть текст ефекту в параметрах.')
  let asset='',refAsset=''
  if(musicBusy)return alert('Дочекайтеся обробки аудіофайлу.')
- if(musicData&&!$('removeTrack').checked&&(!Number.isFinite(+$('trackStart').value)||!Number.isFinite(+$('trackEnd').value)||+$('trackEnd').value-+$('trackStart').value<.5))return alert('Оберіть коректний відрізок аудіо.')
+ if(musicData&&(revise||!window.nodeGraphMusicEnabled||window.nodeGraphMusicEnabled())&&!$('removeTrack').checked&&(!Number.isFinite(+$('trackStart').value)||!Number.isFinite(+$('trackEnd').value)||+$('trackEnd').value-+$('trackStart').value<.5))return alert('Оберіть коректний відрізок аудіо.')
  if(!phone&&$('referenceFile').files.length){
   const image=$('referenceFile').files[0]
   if(image.size>5000000)return alert('Референс: максимум 5 МБ')
@@ -204,7 +205,7 @@ async function submit(revise){
   if(!res.ok)return alert(await res.json())
   asset=await res.json()
  }
- const d={task,fx,asset,refAsset,track:musicData&&!$('removeTrack').checked?musicData.id:'',trackStart:+$('trackStart').value,trackEnd:+$('trackEnd').value,beatSync:$('beatSync').checked,freezeBeat:$('freezeBeat').checked,removeTrack:$('removeTrack').checked,trackSource:$('trackSource').value,trackPlatforms:[['rightsInstagram','instagram'],['rightsFacebook','facebook'],['rightsTikTok','tiktok']].filter(([id])=>$(id).checked).map(x=>x[1]),visionLocal:$('visionLocal').checked,fxTitle:fx==='behind'?$('fxTitle').value:'',kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:(['auto','absent'].includes($('burned').value)),consent:$('consent').checked,sizes:files.map(f=>f.size)}
+ const d={task,fx,asset,refAsset,track:musicData&&(revise||!window.nodeGraphMusicEnabled||window.nodeGraphMusicEnabled())&&!$('removeTrack').checked?musicData.id:'',trackStart:+$('trackStart').value,trackEnd:+$('trackEnd').value,beatSync:(revise||!window.nodeGraphMusicEnabled||window.nodeGraphMusicEnabled())&&$('beatSync').checked,freezeBeat:(revise||!window.nodeGraphMusicEnabled||window.nodeGraphMusicEnabled())&&$('freezeBeat').checked,removeTrack:$('removeTrack').checked,trackSource:$('trackSource').value,trackPlatforms:[['rightsInstagram','instagram'],['rightsFacebook','facebook'],['rightsTikTok','tiktok']].filter(([id])=>$(id).checked).map(x=>x[1]),visionLocal:$('visionLocal').checked,fxTitle:fx==='behind'?$('fxTitle').value:'',kind:$('kind').value,burned:$('burned').value,steady:$('steady').checked,language:$('language').value,cleanup:$('cleanup').checked,grade:$('grade').checked,broll:$('broll').checked,vision:$('vision').checked,id:current,seconds:+$('seconds').value,subs:(['auto','absent'].includes($('burned').value)),consent:$('consent').checked,sizes:files.map(f=>f.size)}
  if(!revise){d.mapOrder=$('mapMode').value==='manual';d.sceneMap=sceneCards.map(({prompt,effect,transition,anchor})=>({prompt,effect,transition,anchor}))}
  for(let k of ['model','preferred','brand','shape'])d[k]=$(k).value
  $('consent').checked=$('vision').checked=false
@@ -318,7 +319,7 @@ $('musicFile').onchange=async()=>{
  try{
   const res=await fetch('/soundtrack',{method:'POST',headers:{'X-Studio':'1','X-Audio-Name':encodeURIComponent(f.name)},body:f})
   const v=await res.json();if(!res.ok)throw Error(v)
-  selectMusic(v);await refreshMusicLibrary(v.id)
+  selectMusic(v);await refreshMusicLibrary(v.id);$('musicLibrary').dispatchEvent(new Event('change'))
  }catch(e){musicData=null;$('audioMsg').textContent=e.message}
  finally{musicBusy=false}
 }
